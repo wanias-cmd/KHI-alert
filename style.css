@@ -1,0 +1,89 @@
+body{margin:0}
+.tanker{animation:roll 4s ease-in-out infinite alternate}
+@keyframes roll{to{transform:translateX(120px)}
+}
+@media (prefers-reduced-motion:reduce){.tanker{animation:none}
+}
+a{color:#0F5C63;font-weight:700;text-decoration:none}
+a:hover{color:#1F2933}
+.drop{position:absolute;top:-40px;border-radius:3px;background:linear-gradient(transparent,#CFEBFF);animation:fall linear infinite}
+@keyframes fall{to{top:100%}
+}
+.splash{animation:splash .8s ease-out infinite}
+@keyframes splash{from{transform:scale(.2);opacity:1}
+to{transform:scale(1.4);opacity:0}
+}
+@media (prefers-reduced-motion:reduce){.drop,.splash{animation:none;display:none}
+}
+.note{transform-origin:top center;animation:swing 3s ease-in-out infinite alternate}
+@keyframes swing{from{transform:rotate(-4deg)}
+to{transform:rotate(4deg)}
+}
+.rick{left:45%;animation:drive 9s linear infinite}
+@keyframes drive{from{left:-250px}
+to{left:100%}
+}
+@media (prefers-reduced-motion:reduce){.note,.rick{animation:none}
+}
+
+/* ===== LIQUID BUTTONS ===== */
+.liquid{position:relative;overflow:hidden;isolation:isolate;cursor:pointer;transition:transform .15s,box-shadow .15s,color .25s}
+.liquid:hover{transform:translateY(-2px);box-shadow:0 12px 28px -14px rgba(0,0,0,.45)}
+.liquid:active{transform:scale(.96)}
+.liquid:focus-visible{outline:3px solid #FFD15C;outline-offset:4px}
+.liquid .label{position:relative;z-index:2}
+/* the liquid: a circle that grows from where your pointer is (--x, --y) */
+.liquid .blob{position:absolute;left:var(--x,50%);top:var(--y,50%);width:250%;aspect-ratio:1;border-radius:50%;z-index:0;
+  background:var(--fill);transform:translate(-50%,-50%) scale(0);transition:transform .55s cubic-bezier(.3,1.2,.5,1);filter:url(#wobble)}
+.liquid:hover .blob,.liquid:focus-visible .blob{transform:translate(-50%,-50%) scale(1)}
+/* the ring that appears on click */
+.liquid .ripple{position:absolute;left:var(--x,50%);top:var(--y,50%);width:80px;height:80px;border:3px solid currentColor;border-radius:50%;z-index:1;opacity:0;pointer-events:none}
+.liquid .ripple.go{animation:ripple .5s ease-out}
+@keyframes ripple{from{opacity:.9;transform:translate(-50%,-50%) scale(0)}to{opacity:0;transform:translate(-50%,-50%) scale(2)}}
+/* colours taken from your palette: change these to restyle */
+.liquid-blue{--fill:#0F5C63}
+.liquid-teal{--fill:#F2A900}
+.liquid-teal:hover,.liquid-teal:focus-visible{color:#1F2933!important}
+.liquid-gold{--fill:#FAF7F0}
+.liquid-gold:hover,.liquid-gold:focus-visible{color:#1F2933!important}
+@media (prefers-reduced-motion:reduce){.liquid,.liquid .blob{transition:none}.liquid .blob{filter:none}.liquid .ripple.go{animation:none}}
+
+/* ===== HOVER MENUS ===== */
+header{position:relative;z-index:20}
+.item{position:relative}
+.menu{position:absolute;top:100%;left:50%;width:270px;padding-top:12px;transform:translate(-50%,6px);opacity:0;visibility:hidden;transition:.2s}
+.menu ul{list-style:none;margin:0;padding:8px 16px;background:#fff;color:#1F2933;border-top:4px solid #F2A900;border-radius:12px;box-shadow:0 14px 30px -10px rgba(0,0,0,.35)}
+.menu li{padding:8px 0;font-size:14px;line-height:1.35;border-bottom:1px solid #eee}
+.menu li:last-child{border:0}
+/* show the menu on mouse hover, keyboard focus or tap */
+.item:hover .menu,.item:focus-within .menu{opacity:1;visibility:visible;transform:translate(-50%,0)}
+/* small screens: centre the menu under the whole nav so it stays on screen */
+@media (max-width:700px){nav{position:relative}.item{position:static}.menu{width:min(270px,90vw)}}
+@media (prefers-reduced-motion:reduce){.menu{transition:none}}
+
+.c{background:#fff;border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:8px}
+.c label{display:block;font-weight:700;font-size:15px}
+.c input,.c select,.c textarea{display:block;width:100%;box-sizing:border-box;margin-top:4px;padding:12px;border:2px solid #E5E0D5;border-radius:10px;background:#FAF7F0;color:#1F2933;font:16px Nunito,sans-serif}
+.sb{min-height:44px;border:0;border-radius:12px;padding:0 18px;color:#fff;font:800 15px Nunito,sans-serif;cursor:pointer;text-decoration:none;transition:transform .15s}
+.sb:hover{transform:translateY(-2px)}.sb:active{transform:scale(.96)}.sb:focus-visible,.pin:focus-visible{outline:3px solid #FFD15C;outline-offset:3px}
+.hint{position:absolute;left:10px;bottom:10px;background:rgba(255,255,255,.92);padding:6px 12px;border-radius:10px;font-size:13px;font-weight:700;pointer-events:none}
+.pin{position:absolute;width:32px;height:32px;border-radius:50%;border:3px solid #fff;transform:translate(-50%,-50%);font-size:15px;padding:0;cursor:pointer;box-shadow:0 3px 8px rgba(0,0,0,.3);transition:opacity .4s,transform .15s}
+.pin:hover{transform:translate(-50%,-50%) scale(1.15)}.pin.sel{outline:3px solid #F2A900}
+.al{background:#fff;border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;cursor:pointer}
+.al.on{box-shadow:0 0 0 3px #F2A900}
+.bar{height:6px;border-radius:3px;background:#E5E0D5}.bar div{height:6px;border-radius:3px;transition:width .4s}
+.acts{display:flex;gap:8px;flex-wrap:wrap}.acts button{min-height:36px;border:0;border-radius:10px;padding:0 12px;color:#fff;font:700 13px Nunito,sans-serif;cursor:pointer}
+.badge{display:inline-block;margin:4px 6px 0 0;padding:6px 12px;border-radius:20px;background:#E5E0D5;opacity:.6;font-weight:700;font-size:14px}.badge.got{background:#F2A900;opacity:1}
+.log{list-style:none;margin:6px 0 0;padding:0;max-height:170px;overflow:auto;font-size:14px}.log li{padding:4px 0;border-bottom:1px solid #eee}
+#toast{position:fixed;left:50%;bottom:20px;transform:translate(-50%,120px);background:#1F2933;color:#fff;padding:12px 20px;border-radius:14px;font-weight:700;transition:transform .3s;z-index:50;max-width:90vw;text-align:center}#toast.show{transform:translate(-50%,0)}
+html{scroll-behavior:smooth}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.pin,.bar div,#toast{transition:none}}
+
+/* ===== live map ===== */
+#map{min-height:520px}
+.hint{z-index:2}
+.mk{width:34px;height:34px;border-radius:50%;border:3px solid #fff;display:flex;align-items:center;justify-content:center;font-size:16px;padding:0;cursor:pointer;box-shadow:0 3px 8px rgba(0,0,0,.35);transition:opacity .4s}
+.mk:hover{filter:brightness(1.15)}.mk.sel{outline:3px solid #F2A900}
+.mk-spot{width:20px;height:20px;border-radius:50%;border:3px solid #1F2933;background:#FFD15C}
+.maplibregl-ctrl-attrib{font-size:11px}
+#mode{display:block;font-size:13px;margin-top:2px}
