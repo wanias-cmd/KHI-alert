@@ -25,13 +25,13 @@
 <div id="map" role="group" aria-label="Block map. Tap a spot to place a new alert." style="min-height:460px;border-radius:14px;background:#E3EBE4;flex:1;position:relative;overflow:hidden;cursor:crosshair"><span id="hint" class="hint">Tap the map to choose a spot</span></div>
 <form id="rf" class="c" onsubmit="return false"><b style="font-size:18px">Report a problem</b>
 <div style="display:flex;flex-wrap:wrap;gap:12px"><label style="flex:1 1 200px">What do you see?<select id="type"></select></label><label style="flex:1 1 200px">Gali / lane name<input id="gali" maxlength="40" placeholder="e.g. Lane 4, Block C"></label></div>
-<label>Short note (optional)<input id="note" maxlength="100" placeholder="Roman Urdu is fine"></label><span id="spot" style="font-size:13px">Step 1: tap the map to choose the spot.</span>
+<label>Short note (optional)<input id="note" maxlength="100" placeholder="Roman Urdu is fine"></label><label>Photo (optional)<input id="photo" type="file" accept="image/*" capture="environment"></label><span id="spot" style="font-size:13px">Step 1: tap the map to choose the spot.</span>
 <button class="liquid liquid-gold" id="rep" type="button" style="min-height:48px;border:0;border-radius:12px;background:#F2A900;color:#1F2933;font:800 16px Nunito,sans-serif"><span class="blob"></span><span class="ripple"></span><span class="label">Post alert</span></button></form></div>
 <div style="flex:1 1 280px;display:flex;flex-direction:column;gap:12px"><b>Near you</b><div id="list" style="display:flex;flex-direction:column;gap:12px"></div></div></div>
 
-<section id="paani" class="c"><h2 style="margin:0;font-size:28px">Paani aaya? 💧</h2><span style="font-size:14px">Tap when water arrives or stops. Your lane builds its own timing history.</span>
-<label>Your gali<input id="wg" maxlength="40" placeholder="e.g. Lane 4, Block C"></label><div style="display:flex;flex-wrap:wrap;gap:12px;margin:12px 0"><button class="sb" id="wy" type="button" style="background:#1D7FC4">Paani aa gaya</button><button class="sb" id="wn" type="button" style="background:#D64545">Paani chala gaya</button></div>
-<b id="wsum"></b><ul id="wlog" class="log"></ul></section>
+<section id="paani" class="c"><h2 style="margin:0;font-size:28px">Paani aaya? 💧</h2><span style="font-size:14px">Tap when water arrives or stops (uses your location). Every tap helps your neighbours know when to expect it.</span>
+<div style="display:flex;flex-wrap:wrap;gap:12px;margin:12px 0"><button class="sb" id="wy" type="button" style="background:#1D7FC4">Paani aa gaya</button><button class="sb" id="wn" type="button" style="background:#D64545">Paani chala gaya</button></div>
+<b id="wsum"></b></section>
 
 <div style="display:flex;flex-wrap:wrap;gap:24px">
 <section id="quests" class="c" style="flex:1 1 300px"><h2 style="margin:0;font-size:28px">Mohalla Scout</h2><div id="lvl" style="font-size:36px;font-weight:900;color:#0F5C63"></div>
