@@ -6,6 +6,7 @@
 <meta name="claude:search" content="KHI Alert is a playful Karachi neighbourhood alert map with truck-art colours. Residents pin gutters, power cuts and road problems, log water timings, confirm alerts that fade, earn Mohalla Scout points and generate complaint files.">
 <title>KHI Alert Home</title>
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;700;800;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Naskh+Arabic:wght@400;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 </head>
@@ -41,7 +42,7 @@
 
 <section id="complaint" class="c"><h2 style="margin:0;font-size:28px">Complaint file 📄</h2><span style="font-size:14px">Turns confirmed alerts into a ready message with dates and confirmations. KHI Alert supports these offices and does not replace them.</span>
 <label>Problem<select id="ctype"></select></label>
-<div style="display:flex;flex-wrap:wrap;gap:12px;margin:12px 0"><button class="sb" id="mk" type="button" style="background:#0F5C63">Create file</button><button class="sb" id="cp" type="button" style="background:#F2A900;color:#1F2933">Copy</button><a id="wa" class="sb" target="_blank" rel="noopener" style="background:#2E8B57;color:#fff;display:inline-flex;align-items:center">Share on WhatsApp</a></div>
+<div style="display:flex;flex-wrap:wrap;gap:12px;margin:12px 0"><button class="sb" id="mk" type="button" style="background:#0F5C63">Create file</button><button class="sb" id="cp" type="button" style="background:#F2A900;color:#1F2933">Copy</button><button class="sb" id="pr" type="button" style="background:#1D7FC4">Print / Save as PDF</button><a id="wa" class="sb" target="_blank" rel="noopener" style="background:#2E8B57;color:#fff;display:inline-flex;align-items:center">Share on WhatsApp</a></div>
 <textarea id="cout" readonly rows="9" aria-label="Complaint text" style="font-size:14px"></textarea></section>
 </main><footer style="background:#0F5C63;color:#fff;overflow:hidden">
 <div aria-hidden="true" style="height:16px;background:repeating-linear-gradient(90deg,#F2A900 0 28px,#D64545 28px 56px,#2E8B57 56px 84px,#1D7FC4 84px 112px)"></div>
@@ -62,6 +63,7 @@
     <feDisplacementMap in="SourceGraphic" in2="noise" scale="14"/>
   </filter>
 </svg>
+<div id="printarea"></div>
 <div id="toast" role="status"></div>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>

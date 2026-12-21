@@ -87,3 +87,10 @@ html{scroll-behavior:smooth}
 .mk-spot{width:20px;height:20px;border-radius:50%;border:3px solid #1F2933;background:#FFD15C}
 .maplibregl-ctrl-attrib{font-size:11px}
 #mode{display:block;font-size:13px;margin-top:2px}
+
+/* ===== language + print ===== */
+body.ur{font-family:'Noto Naskh Arabic',Nunito,sans-serif}
+#map{direction:ltr}
+#printarea{display:none}
+@media print{body>*:not(#printarea){display:none!important}
+ #printarea{display:block;white-space:pre-wrap;font:12pt/1.5 Georgia,serif;color:#000;padding:20px}}

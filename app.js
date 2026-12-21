@@ -67,7 +67,7 @@ map.on('click',function(e){
 var wt;map.on('moveend',function(){clearTimeout(wt);wt=setTimeout(function(){if(me)drawWaterGuess()},600)});
 function drawMap(){markers.forEach(function(m){m.remove()});markers=[];
   A.forEach(function(a){var el=document.createElement('button');el.type='button';el.className='mk'+(a.id===hid?' sel':'');
-    el.style.background=T[a.slug].c;el.style.opacity=(.4+.6*a.freshness).toFixed(2);el.textContent=T[a.slug].e;el.setAttribute('aria-label',T[a.slug].n+', '+a.gali);
+    el.style.background=T[a.slug].c;el.style.opacity=(.4+.6*a.freshness).toFixed(2);el.textContent=T[a.slug].e;el.setAttribute('aria-label',tn(a.slug)+', '+a.gali);
     el.onclick=function(e){e.stopPropagation();hid=a.id;drawList();drawMap();var c=$('al'+a.id);if(c)c.scrollIntoView({block:'nearest'})};
     markers.push(new maplibregl.Marker({element:el}).setLngLat([a.lng,a.lat]).addTo(map))})}
 
@@ -76,7 +76,7 @@ function drawList(){var L=$('list');L.innerHTML='';
   if(!A.length)L.innerHTML='<div class="al">All quiet. Tap the map to report something.</div>';
   A.slice().sort(function(p,q){return p.freshness-q.freshness}).forEach(function(x){
     var d=document.createElement('div');d.className='al'+(x.id===hid?' on':'');d.id='al'+x.id;
-    d.innerHTML='<div style="display:flex;gap:8px;align-items:center"><span style="width:12px;height:12px;border-radius:6px;background:'+T[x.slug].c+'"></span><b>'+T[x.slug].n+'</b></div>'+
+    d.innerHTML='<div style="display:flex;gap:8px;align-items:center"><span style="width:12px;height:12px;border-radius:6px;background:'+T[x.slug].c+'"></span><b>'+tn(x.slug)+'</b></div>'+
       '<span style="font-size:13px">'+esc(x.gali)+' · '+x.confirms+' confirmed · '+ago(x.created_at)+'</span>'+(x.note?'<span style="font-size:14px">'+esc(x.note)+'</span>':'')+
       (x.photo_path?'<img src="'+photoUrl(x.photo_path)+'" alt="Photo of the problem" loading="lazy" style="width:100%;max-height:140px;object-fit:cover;border-radius:10px">':'')+
       '<div class="bar" title="Freshness"><div style="width:'+Math.round(x.freshness*100)+'%;background:'+T[x.slug].c+'"></div></div>'+
@@ -91,7 +91,7 @@ function drawScout(){var i=0;LV.forEach(function(l,j){if(P.pts>=l[1])i=j});var n
   $('badges').innerHTML=B.map(function(b){return'<span class="badge'+(b[1]?' got':'')+'">'+b[0]+'</span>'}).join('')}
 function drawBoard(){var R=[['Block 3',140],['Block C',95],['Gali 4 area',60],[P.block,P.pts]].sort(function(a,b){return b[1]-a[1]}),mx=Math.max(R[0][1],1);
   $('lb').innerHTML=R.map(function(r,i){return'<div><b>'+(i+1)+'. '+esc(r[0])+'</b> <span style="font-size:13px">'+r[1]+' pts</span><div class="bar"><div style="width:'+Math.round(r[1]/mx*100)+'%;background:'+(r[0]===P.block?'#F2A900':'#1D7FC4')+'"></div></div></div>'}).join('')}
-function draw(){drawMap();drawList();drawScout();drawBoard()}
+function draw(){drawMap();drawList();drawScout();drawBoard();applyText()}
 
 /* ---------- 6. actions ---------- */
 async function act(a,k){
@@ -122,7 +122,8 @@ async function water(ev){try{var p=await here(),r=await sb.rpc('report_water',{p
 $('wy').onclick=function(){water('started')};$('wn').onclick=function(){water('stopped')};
 $('bw').onclick=function(){$('paani').scrollIntoView()};
 $('br').onclick=function(){$('rf').scrollIntoView();setTimeout(function(){$('gali').focus({preventScroll:true})},500)};
-$('ur').onclick=function(e){e.preventDefault();toast('Urdu version coming soon, inshallah')};
+$('ur').onclick=function(e){e.preventDefault();lang={en:'ro',ro:'ur',ur:'en'}[lang];localStorage.setItem('khi.lang',JSON.stringify(lang));setLang()};
+$('pr').onclick=function(){var t=$('cout').value||file();$('printarea').textContent='KHI Alert Complaint File\n\n'+t;window.print()};
 
 function file(){var t=$('ctype').value,a=A.filter(function(x){return x.slug===t});if(!a.length)return'No open "'+T[t].n+'" alerts to report right now.';
   var s='To: '+T[t].o+'\nSubject: '+T[t].n+', Karachi (reported via KHI Alert)\nDate: '+new Date().toLocaleDateString()+'\n\nAssalam o Alaikum,\nResidents have reported the following. Each alert was confirmed by neighbours who were physically near the spot:\n\n';
@@ -134,8 +135,40 @@ $('sendsalam').addEventListener('click',function(){var n=$('cn').value.trim(),m=
   P.msgs.push({n:n,e:$('ce').value.trim(),m:m,t:Date.now()});saveP();$('cn').value=$('ce').value=$('cm').value='';toast('Salam received. Shukriya!')});
 
 /* ---------- 7. start ---------- */
-var o=Object.keys(T).map(function(k){return'<option value="'+k+'">'+T[k].e+' '+T[k].n+'</option>'}).join('');$('type').innerHTML=o;$('ctype').innerHTML=o;
-drawScout();drawBoard();
+/* ---------- language: English, Roman Urdu, Urdu ---------- */
+var lang = ls('lang','en');
+var TL = {flood:['Sailaabi gali','سیلاب زدہ گلی'],gutter:['Gutter ubalna','گٹر کا ابلنا'],manhole:['Manhole ka dhakkan ghaib','مین ہول کا ڈھکن غائب'],garbage:['Kachray ka dher','کچرے کا ڈھیر'],road:['Khudi ya tooti sarak','کھدی یا ٹوٹی سڑک'],power:['Bijli band','بجلی بند'],light:['Streetlight band','اسٹریٹ لائٹ بند'],wire:['Khula bijli ka taar','کھلا بجلی کا تار'],block:['Gali band','گلی بند']};
+var X = { // English text on the page : [Roman Urdu, Urdu]. Add more lines here to translate more.
+ 'What’s happening in your gali?':['Aapki gali mein kya ho raha hai?','آپ کی گلی میں کیا ہو رہا ہے؟'],
+ 'Paani aaya?':['Paani aaya?','پانی آیا؟'],'+ Report a problem':['+ Masla batayein','+ مسئلہ بتائیں'],'Report a problem':['Masla batayein','مسئلہ بتائیں'],
+ 'What do you see?':['Aap ko kya nazar aa raha hai?','آپ کو کیا نظر آ رہا ہے؟'],'Gali / lane name':['Gali ka naam','گلی کا نام'],
+ 'Short note (optional)':['Chhota note (zaroori nahi)','مختصر نوٹ (اختیاری)'],'Photo (optional)':['Tasveer (zaroori nahi)','تصویر (اختیاری)'],
+ 'Post alert':['Alert lagayein','الرٹ لگائیں'],'Step 1: tap the map to choose the spot.':['Qadam 1: jagah chunne ke liye map par tap karein.','پہلا قدم: جگہ چننے کے لیے نقشے پر ٹیپ کریں۔'],
+ 'Tap the map to choose a spot':['Jagah chunne ke liye map par tap karein','جگہ چننے کے لیے نقشے پر ٹیپ کریں'],'Near you':['Aap ke qareeb','آپ کے قریب'],
+ 'Paani aaya? 💧':['Paani aaya? 💧','پانی آیا؟ 💧'],
+ 'Tap when water arrives or stops (uses your location). Every tap helps your neighbours know when to expect it.':['Paani aaye ya jaye to tap karein (aap ki location istemal hoti hai). Har tap parosiyon ki madad karta hai.','پانی آئے یا جائے تو ٹیپ کریں (آپ کی لوکیشن استعمال ہوتی ہے)۔ ہر ٹیپ پڑوسیوں کی مدد کرتا ہے۔'],
+ 'Paani aa gaya':['Paani aa gaya','پانی آ گیا'],'Paani chala gaya':['Paani chala gaya','پانی چلا گیا'],
+ 'Mohalla Scout':['Mohalla Scout','محلہ اسکاؤٹ'],'Block leaderboard':['Block ki ranking','بلاک رینکنگ'],
+ 'Complaint file 📄':['Shikayat file 📄','شکایت فائل 📄'],'Create file':['File banayein','فائل بنائیں'],'Copy':['Copy karein','کاپی کریں'],
+ 'Share on WhatsApp':['WhatsApp par bhejein','واٹس ایپ پر بھیجیں'],'Print / Save as PDF':['Print / PDF banayein','پرنٹ / پی ڈی ایف'],'Problem':['Masla','مسئلہ'],
+ 'Still there':['Abhi bhi hai','ابھی بھی ہے'],'Fixed 🎉':['Theek ho gaya 🎉','ٹھیک ہو گیا 🎉'],'Flag':['Report karein','رپورٹ کریں'],
+ 'Name':['Naam','نام'],'Email':['Email','ای میل'],'Message':['Paigham','پیغام'],'Send salam':['Salam bhejein','سلام بھیجیں'],
+ 'The gali has spoken':['Gali ne bol diya','گلی بول پڑی'],'Sample voices until real neighbours join':['Asli parosiyon ke aane tak namoona aawazein','اصلی پڑوسیوں کے آنے تک نمونہ آوازیں']};
+var PH = {'e.g. Lane 4, Block C':['masalan Gali 4, Block C','مثلاً گلی 4، بلاک سی'],'Roman Urdu is fine':['Roman Urdu theek hai','رومن اردو ٹھیک ہے']};
+function tn(s){return lang==='ro'?TL[s][0]:lang==='ur'?TL[s][1]:T[s].n}
+function fillOptions(){['type','ctype'].forEach(function(id){var el=$(id),v=el.value;
+  el.innerHTML=Object.keys(T).map(function(k){return'<option value="'+k+'">'+T[k].e+' '+tn(k)+'</option>'}).join('');if(v)el.value=v})}
+function applyText(){var i=lang==='ro'?0:1,w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT),n;
+  while((n=w.nextNode())){var p=n.parentNode;if(!p||/SCRIPT|STYLE|TEXTAREA|OPTION/.test(p.nodeName))continue;
+    if(n._o===undefined)n._o=n.nodeValue.trim();
+    if(X[n._o])n.nodeValue=lang==='en'?n._o:X[n._o][i]}
+  document.querySelectorAll('[placeholder]').forEach(function(el){if(!el._o)el._o=el.placeholder;if(PH[el._o])el.placeholder=lang==='en'?el._o:PH[el._o][i]})}
+function setLang(){document.documentElement.lang=lang==='ur'?'ur':'en';document.documentElement.dir=lang==='ur'?'rtl':'ltr';
+  document.body.classList.toggle('ur',lang==='ur');$('ur').textContent={en:'EN',ro:'Roman',ur:'اردو'}[lang];fillOptions();draw()}
+
+/* ---------- 7. start ---------- */
+fillOptions();
+drawScout();drawBoard();setLang();
 if(!sb){$('mode').textContent='🔴 Not connected: add your Supabase URL and key in config.js';toast('Add your Supabase keys in config.js')}
 else{signIn().then(function(){
     $('mode').textContent='🟢 Live: alerts from every neighbour appear instantly';
