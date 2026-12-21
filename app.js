@@ -16,6 +16,13 @@ var T = {
 var LV = [['New Neighbour',0],['Gali Guide',20],['Block Captain',75],['City Hero',200]];
 var KHI = [67.0011, 24.8607];
 var cfg = window.KHI_CONFIG || {};
+var urlProblem = '';
+(function(){ // clean the URL: keep only https://xxxx.supabase.co and remove spaces, quotes, extra paths
+  try{ var u = new URL(String(cfg.url||'').trim().replace(/^["']|["']$/g,'')); cfg.url = u.origin;
+       if(!/\.supabase\.(co|in|net)$/.test(u.hostname)) urlProblem = 'The URL in config.js ('+u.hostname+') is not a Supabase project URL. It should look like https://abcdxyz.supabase.co';
+  }catch(e){ cfg.url = ''; }
+  cfg.key = String(cfg.key||'').trim().replace(/^["']|["']$/g,'');
+})();
 var sb = (cfg.url && cfg.key && window.supabase) ? supabase.createClient(cfg.url, cfg.key) : null;
 var me = null, A = [], sel = null, hid = null, markers = [], spotMk = null;
 var P = ls('player', {pts:0,quest:0,seen:{},rep:0,light:0,water:0,block:'Your block',msgs:[]});
@@ -175,4 +182,4 @@ else{signIn().then(function(){
     refresh();loadPoints();drawWaterGuess();
     sb.channel('khi-live').on('postgres_changes',{event:'*',schema:'public',table:'alerts'},refresh).subscribe();
     setInterval(refresh,60000);
-  }).catch(function(e){console.error(e);$('mode').textContent='🔴 Could not sign in. In Supabase turn on Authentication > Sign In / Providers > Anonymous.'})}
+  }).catch(function(e){console.error(e);$('mode').textContent='🔴 '+(urlProblem||('Could not sign in: '+(e.message||e)+'. Check config.js (Project URL and anon key) and that Anonymous sign-in is ON and saved.'))})}
