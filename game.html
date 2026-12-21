@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gali Scout 3D | KHI Alert</title>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;800;900&display=swap" rel="stylesheet">
+<style>
+:root{--teal:#0F5C63;--gold:#F2A900;--red:#D64545;--green:#2E8B57;--ink:#1F2933;--bg:#FAF7F0}
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#f4c98a;font-family:Nunito,system-ui,sans-serif;color:var(--ink);touch-action:none}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+#hud{position:fixed;top:calc(8px + env(safe-area-inset-top,0px));left:8px;right:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;z-index:5;pointer-events:none}
+.chip{background:rgba(255,255,255,.93);border-radius:20px;padding:6px 14px;font-weight:900;font-size:15px}.chip.gold{background:var(--gold)}
+.sp{flex:1}.hb{pointer-events:auto}
+button{font:800 16px Nunito,system-ui,sans-serif;color:inherit}
+.btn{min-height:46px;border:0;border-radius:14px;padding:0 20px;background:var(--teal);color:#fff;cursor:pointer;box-shadow:0 3px 10px rgba(0,0,0,.25)}
+.btn.gold{background:var(--gold);color:var(--ink)}.btn.ghost{background:#E5E0D5;color:var(--ink);box-shadow:none}.btn.sm{min-height:38px;padding:0 14px;font-size:14px}
+.btn:focus-visible,.opt:focus-visible{outline:3px solid #FFD15C;outline-offset:2px}.btn:active{transform:scale(.96)}
+#prompt{position:fixed;left:50%;bottom:calc(120px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:5;background:var(--ink);color:#fff;border-radius:16px;padding:10px 18px;font-weight:800;display:none;white-space:nowrap}
+#pad{position:fixed;left:12px;bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:5;display:none;grid-template-columns:repeat(3,58px);grid-template-rows:repeat(2,58px);gap:6px}
+#pad button{border:0;border-radius:16px;background:rgba(255,255,255,.85);font-size:24px;box-shadow:0 3px 8px rgba(0,0,0,.25)}
+#pad .u{grid-column:2}#pad .l{grid-row:2;grid-column:1}#pad .d{grid-row:2;grid-column:2}#pad .r{grid-row:2;grid-column:3}
+#act{position:fixed;right:14px;bottom:calc(24px + env(safe-area-inset-bottom,0px));z-index:5;display:none;width:92px;height:92px;border-radius:50%;border:0;background:var(--gold);font-weight:900;box-shadow:0 4px 12px rgba(0,0,0,.3)}
+@media (pointer:coarse){#pad{display:grid}#act{display:block}}
+#modal{position:fixed;inset:0;z-index:10;display:none;align-items:center;justify-content:center;background:rgba(31,41,51,.55);padding:12px}
+#card{background:var(--bg);border-radius:20px;padding:18px;max-width:540px;width:100%;max-height:88vh;overflow:auto;display:flex;flex-direction:column;gap:10px;box-shadow:0 12px 40px rgba(0,0,0,.4)}
+#card h2{margin:0;font-size:24px;color:var(--teal)}#card p{margin:0;line-height:1.45}
+.clue{background:#EAF3F4;border-radius:12px;padding:10px 12px}.tip{background:#FFF4D6;border-radius:12px;padding:10px 12px}
+.opt{min-height:48px;text-align:left;border:2px solid #E5E0D5;border-radius:14px;background:#fff;padding:8px 14px;cursor:pointer}
+.opt.ok{border-color:var(--green);background:#E3F4EA}.opt.no{border-color:var(--red);background:#FBE7E7}
+.fb{font-weight:900}.row{display:flex;gap:8px;flex-wrap:wrap}.num{font-size:26px;font-weight:900;color:var(--teal);min-width:72px}
+.book{display:flex;align-items:center;gap:12px;background:#fff;border-radius:12px;padding:8px 12px}.book small{display:block;opacity:.75}
+#nogl{display:none;position:fixed;inset:0;z-index:20;background:var(--bg);padding:30px;font-weight:800}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="nogl">This game needs WebGL, which your browser or device is not offering. Try Chrome or Safari, and make sure hardware acceleration is on.</div>
+<div id="hud">
+  <span class="chip gold" id="hScore">Score 0</span><span class="chip" id="hFound">Checked 0/8</span><span class="chip" id="hStreak">Streak 0</span>
+  <span class="sp"></span>
+  <button class="btn sm ghost hb" id="bBook" type="button">Number book</button>
+  <a class="btn sm hb" href="index.html" style="display:inline-flex;align-items:center;text-decoration:none">Back to map</a>
+</div>
+<div id="prompt"></div>
+<div id="pad"><button class="u" data-k="up" aria-label="Up">&#9650;</button><button class="l" data-k="left" aria-label="Left">&#9664;</button><button class="d" data-k="down" aria-label="Down">&#9660;</button><button class="r" data-k="right" aria-label="Right">&#9654;</button></div>
+<button id="act" type="button">Inspect</button>
+<div id="modal"><div id="card" role="dialog" aria-modal="true"></div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+/* Gali Scout 3D. Game logic uses plain numbers; THREE is only for drawing. */
+(function () {
+  'use strict';
+  var $ = function (i) { return document.getElementById(i); }, R = Math.random;
+  var renderer;
+  try { renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: true }); } catch (e) { $('nogl').style.display = 'block'; return; }
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75)); renderer.setSize(innerWidth, innerHeight);
+  var scene = new THREE.Scene(); scene.background = new THREE.Color(0xf4c98a); scene.fog = new THREE.Fog(0xf4c98a, 28, 90);
+  var camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 200);
+  addEventListener('resize', function () { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
+  scene.add(new THREE.HemisphereLight(0xfff1d6, 0x6b5a45, 0.95));
+  var sun = new THREE.DirectionalLight(0xffe3b0, 0.7); sun.position.set(-20, 40, 10); scene.add(sun);
+
+  /* ---------- tiny helpers ---------- */
+  function M(c, o) { return new THREE.MeshLambertMaterial(Object.assign({ color: c }, o || {})); }
+  function add(p, g, m, x, y, z) { var s = new THREE.Mesh(g, m); s.position.set(x || 0, y || 0, z || 0); (p || scene).add(s); return s; }
+  function B(w, h, d) { return new THREE.BoxGeometry(w, h, d); }
+  function CY(a, b, h, n) { return new THREE.CylinderGeometry(a, b, h, n || 14); }
+  function SP(r) { return new THREE.SphereGeometry(r, 12, 10); }
+  function pick(a) { return a[Math.floor(R() * a.length)]; }
+  function shuffle(a) { return a.slice().sort(function () { return R() - 0.5; }); }
+
+  /* ---------- the street ---------- */
+  var ROAD_TOP = 0.1, END_Z = -112, START_Z = 8;
+  add(null, new THREE.PlaneGeometry(260, 300), M(0xd9c9a3), 0, 0, -50).rotation.x = -Math.PI / 2;
+  add(null, B(10, 0.1, 140), M(0x3b3f45), 0, 0.05, -50);
+  [-6.5, 6.5].forEach(function (x) { add(null, B(3, 0.2, 140), M(0xbdb7aa), x, 0.1, -50); });
+  for (var z = 10; z > -118; z -= 5) add(null, B(0.2, 0.02, 2), M(0xf3f3f3), 0, ROAD_TOP + 0.01, z);
+  var PAL = [0xe9b872, 0xc96f53, 0x7fb5b5, 0xd8cfa8, 0xa3c98f, 0xe8a0a0, 0x9bb0d8, 0xf0d58c];
+  [-1, 1].forEach(function (s) {
+    for (var zz = 6; zz > -118; zz -= 9) {
+      var w = 7 + R() * 3, h = 6 + R() * 11, g = new THREE.Group();
+      add(g, B(w, h, 8), M(pick(PAL)), 0, h / 2, 0);
+      for (var r = 0; r < 3; r++) for (var c = -1; c <= 1; c++) add(g, B(0.1, 1, 1.1), M(0xfff0b8), -s * (w / 2 + 0.05), 2.5 + r * 3, c * 2.4);
+      g.position.set(s * (9.5 + w / 2), 0, zz); scene.add(g);
+    }
+  });
+  add(null, B(30, 12, 1), M(0xc96f53), 0, 6, END_Z - 4);
+  function lamp(lit) {
+    var g = new THREE.Group();
+    add(g, CY(0.1, 0.12, 5.5, 8), M(0x3b3b3b), 0, 2.75, 0); add(g, B(1.2, 0.1, 0.1), M(0x3b3b3b), 0.6, 5.5, 0);
+    add(g, B(0.5, 0.2, 0.35), M(lit ? 0x555555 : 0x222222), 1.2, 5.4, 0);
+    add(g, SP(0.16), lit ? new THREE.MeshBasicMaterial({ color: 0xffe9a0 }) : M(0x2a2a2a), 1.2, 5.22, 0); return g;
+  }
+  for (var lz = -2; lz > -112; lz -= 20) [-1, 1].forEach(function (s) { var l = lamp(true); l.position.set(s * 7.2, 0.2, lz + (s > 0 ? -10 : 0)); if (s > 0) l.rotation.y = Math.PI; scene.add(l); });
+  for (var tz = -8, ti = 0; tz > -110; tz -= 14, ti++) { var t = new THREE.Group(); add(t, CY(0.2, 0.25, 2.5, 8), M(0x6b4a2f), 0, 1.25, 0); add(t, SP(1.4), M(0x3f8f4f), 0, 3.4, 0); t.position.set(ti % 2 ? 7.9 : -7.9, 0.2, tz); scene.add(t); }
+
+  /* ---------- people (player and walking neighbours) ---------- */
+  function person(shirt, pants, skin, hair, scarf) {
+    var g = new THREE.Group(), P = {};
+    add(g, B(0.55, 0.7, 0.32), M(shirt), 0, 1.35, 0);
+    P.lL = new THREE.Group(); P.lL.position.set(-0.15, 0.95, 0); add(P.lL, B(0.2, 0.9, 0.22), M(pants), 0, -0.45, 0); g.add(P.lL);
+    P.lR = new THREE.Group(); P.lR.position.set(0.15, 0.95, 0); add(P.lR, B(0.2, 0.9, 0.22), M(pants), 0, -0.45, 0); g.add(P.lR);
+    P.aL = new THREE.Group(); P.aL.position.set(-0.37, 1.65, 0); add(P.aL, B(0.15, 0.65, 0.17), M(shirt), 0, -0.3, 0); g.add(P.aL);
+    P.aR = new THREE.Group(); P.aR.position.set(0.37, 1.65, 0); add(P.aR, B(0.15, 0.65, 0.17), M(shirt), 0, -0.3, 0); g.add(P.aR);
+    add(g, SP(0.24), M(skin), 0, 1.95, 0); add(g, SP(0.26), M(hair), 0, 2.04, 0.06);
+    add(g, SP(0.03), M(0x222222), -0.08, 1.98, -0.21); add(g, SP(0.03), M(0x222222), 0.08, 1.98, -0.21);
+    if (scarf) add(g, B(0.62, 0.5, 0.1), M(scarf), 0, 1.4, 0.22);
+    g.userData.P = P; return g;
+  }
+  function swing(g, t, a) { var P = g.userData.P; P.lL.rotation.x = Math.sin(t) * 0.7 * a; P.lR.rotation.x = -Math.sin(t) * 0.7 * a; P.aL.rotation.x = -Math.sin(t) * 0.6 * a; P.aR.rotation.x = Math.sin(t) * 0.6 * a; }
+  var me = person(0x0F5C63, 0xf1ece0, 0xc68c5e, 0x1b1b1b, 0xF2A900); scene.add(me);
+  var npcs = [];
+  [[0xd64545, 0x2b2f3a, 0xe0ac7f, 0x222222, 0xffffff, 6.4], [0x2e8b57, 0x3b3f45, 0xb87b4f, 0x3a2a1a, null, -6.4], [0x1d7fc4, 0x2b2f3a, 0xd8a47a, 0x111111, null, 6.8],
+   [0xf2a900, 0xf1ece0, 0xc68c5e, 0x222222, 0xd64545, -6.8], [0x8a5bb5, 0x2b2f3a, 0xe0ac7f, 0x222222, 0xffffff, 6.1], [0xe07a3f, 0x3b3f45, 0xb87b4f, 0x3a2a1a, null, -6.1]].forEach(function (d, i) {
+    var g = person(d[0], d[1], d[2], d[3], d[4]); var n = { g: g, x: d[5], z: -10 - i * 17, dir: i % 2 ? 1 : -1, sp: 1.3 + R() * 0.8, t: R() * 6 };
+    g.position.set(n.x, 0.2, n.z); scene.add(g); npcs.push(n);
+  });
+  var rick = new THREE.Group(); add(rick, B(1.6, 1.3, 2.6), M(0x2e8b57), 0, 1.0, 0); add(rick, B(1.7, 0.15, 2.4), M(0xf2a900), 0, 1.75, 0.1);
+  add(rick, B(1.62, 0.5, 0.1), M(0xd64545), 0, 0.5, -1.3); [[-0.8, 0.8], [0.8, 0.8], [0, -1.1]].forEach(function (w) { add(rick, SP(0.3), M(0x111111), w[0], 0.3, w[1]); });
+  rick.position.set(2.6, 0.1, 6); scene.add(rick); var rickZ = 6;
+
+  /* ---------- what you can find on the street ---------- */
+  var AU = {
+    KE: { n: 'K-Electric', num: '118', what: 'Wires, sparking, power faults. 24/7.' },
+    KWSC: { n: 'KWSC (water and sewerage)', num: '1334', what: 'Open manholes, sewage, water lines. 24/7.' },
+    SSWMB: { n: 'SSWMB (solid waste board)', num: '1128', what: 'Garbage and waste. 24/7.' },
+    KMC: { n: 'KMC citizen complaints', num: '1339', what: 'Roads, potholes, streetlights.', note: 'Older sources. Check it is still active.' }
+  };
+  var EM = [['Rescue 1122', '1122', 'Injury, fire or rescue'], ['Police', '15', 'Crime or danger'], ['Edhi ambulance', '115', 'Ambulance'], ['Fire brigade', '16', 'Fires']];
+  var TY = {
+    manhole: { n: 'Open manhole', hz: 1, keep: 2.4, au: 'KWSC', clue: 'A round hole in the road. There is no cover and it is dark inside.', why: 'Open manholes are very hard to see at night or under water, and people can fall in.', safe: 'Keep far away, warn others, then call it in. If someone falls in, call Rescue 1122.' },
+    garbage: { n: 'Garbage heap', hz: 1, keep: 1.6, au: 'SSWMB', clue: 'A big pile of rubbish at the kerb. Flies buzz around it and it smells bad.', why: 'Garbage blocks drains, attracts pests and makes flooding worse.', safe: 'Do not burn it. The smoke is harmful. Report it with a photo and the lane name.' },
+    gutter: { n: 'Overflowing gutter', hz: 1, keep: 2.6, au: 'KWSC', clue: 'Dirty water bubbles up from a drain and spreads across the lane.', why: 'Sewage carries germs that cause stomach illness and skin infections.', safe: 'Keep children and food away. Wash hands and feet if you touch it.' },
+    wire: { n: 'Live wire', hz: 1, keep: 3.4, au: 'KE', clue: 'A cable hangs from a pole and touches the ground. It is sparking.', why: 'A fallen wire can electrify the ground and any water around it.', safe: 'Stay far away. Never touch it or anything touching it. Call K-Electric. If anyone is hurt, call Rescue 1122.' },
+    light: { n: 'Broken streetlight', hz: 1, keep: 1.0, au: 'KMC', clue: 'A streetlight pole stands here, but its bulb is dark and the lane is dim.', why: 'Dark lanes hide hazards and feel unsafe, especially for women and older people.', safe: 'After dark, prefer lit routes and walk with a friend.' },
+    road: { n: 'Dug-up road', hz: 1, keep: 2.4, au: 'KMC', clue: 'The road is dug up with a deep pit. Orange cones stand around it.', why: 'Pits are dangerous for bikes, prams and wheelchair users, especially at night.', safe: 'Slow down, use another route and keep to the safe edge.' },
+    dman: { n: 'Closed manhole cover', hz: 0, keep: 1.0, clue: 'A round metal cover sits flat and firm in the road.', why: 'A cover that is in place and sits flat is doing its job. Nothing to report.' },
+    dlamp: { n: 'Working streetlight', hz: 0, keep: 1.0, clue: 'A streetlight with a bright, working bulb. The lane is well lit.', why: 'A working light needs no report. Report only real problems.' },
+    dbin: { n: 'Tidy dustbin', hz: 0, keep: 1.0, clue: 'A dustbin with its lid closed next to a clean wall.', why: 'A tidy bin is fine. False reports waste teams\u2019 time, so look carefully first.' }
+  };
+  var HZ = ['manhole', 'garbage', 'gutter', 'wire', 'light', 'road'];
+  function build(k) {
+    var g = new THREE.Group(), anim = null;
+    if (k === 'manhole') { add(g, new THREE.TorusGeometry(0.95, 0.1, 8, 24), M(0x777777), 0, 0.13, 0).rotation.x = Math.PI / 2; add(g, CY(0.85, 0.85, 0.02, 24), M(0x050505), 0, 0.12, 0); }
+    if (k === 'dman') { add(g, CY(1, 1, 0.06, 24), M(0x8a8f94), 0, 0.13, 0); add(g, new THREE.TorusGeometry(0.55, 0.05, 6, 20), M(0x666b70), 0, 0.17, 0).rotation.x = Math.PI / 2; }
+    if (k === 'garbage') for (var i = 0; i < 16; i++) { var s = 0.3 + R() * 0.5, m = add(g, B(s, s * (0.6 + R()), s), M(pick([0x3a4a2e, 0x5b4636, 0xe8e4d8, 0x2b2b2b, 0x7a3b3b])), (R() - 0.5) * 2.2, s * 0.4 + 0.1 + R() * 0.5, (R() - 0.5) * 2.2); m.rotation.y = R() * 3; }
+    if (k === 'gutter') { var w = add(g, CY(2.3, 2.3, 0.04, 28), M(0x4f6f78, { transparent: true, opacity: 0.85 }), 0, 0.12, 0); add(g, new THREE.TorusGeometry(0.5, 0.12, 6, 14), M(0x5b4636), 0, 0.15, 0).rotation.x = Math.PI / 2;
+      var bs = []; for (var j = 0; j < 5; j++) bs.push(add(g, SP(0.14), M(0x9fc9d3), (R() - 0.5) * 1.2, 0.2, (R() - 0.5) * 1.2));
+      anim = function (t) { w.material.opacity = 0.78 + Math.sin(t * 3) * 0.08; bs.forEach(function (b, n) { b.position.y = 0.2 + ((t * 0.6 + n * 0.3) % 0.8); }); }; }
+    if (k === 'wire') { add(g, CY(0.12, 0.15, 6.2, 8), M(0x6b4a2f), 0, 3.1, 0); add(g, B(2.2, 0.12, 0.12), M(0x6b4a2f), 0.5, 5.8, 0);
+      var cv = new THREE.CatmullRomCurve3([new THREE.Vector3(1.2, 5.75, 0), new THREE.Vector3(1.7, 3.2, 0.2), new THREE.Vector3(1.9, 0.5, 0.4), new THREE.Vector3(2.1, 0.14, 0.6)]);
+      add(g, new THREE.TubeGeometry(cv, 14, 0.04, 5), M(0x111111)); var sp = add(g, SP(0.18), new THREE.MeshBasicMaterial({ color: 0xffe14d }), 2.1, 0.25, 0.6);
+      anim = function (t) { sp.visible = Math.sin(t * 25) > -0.3; sp.scale.setScalar(0.8 + R() * 0.8); }; }
+    if (k === 'light' || k === 'dlamp') g.add(lamp(k === 'dlamp'));
+    if (k === 'road') { add(g, B(3.2, 0.1, 2.4), M(0x2a1d12), 0, 0.11, 0); [[-1.6, -1.2], [1.6, -1.2], [-1.6, 1.2], [1.6, 1.2]].forEach(function (c) { add(g, new THREE.ConeGeometry(0.25, 0.7, 10), M(0xff7a1a), c[0], 0.45, c[1]); add(g, CY(0.19, 0.2, 0.1, 10), M(0xffffff), c[0], 0.5, c[1]); }); add(g, B(1, 0.4, 0.8), M(0x6b5a45), -2, 0.3, 0.2); }
+    if (k === 'dbin') { add(g, CY(0.45, 0.4, 1, 12), M(0x2f7d4f), 0, 0.7, 0); add(g, CY(0.49, 0.49, 0.1, 12), M(0x1f5c3a), 0, 1.25, 0); }
+    return { g: g, anim: anim };
+  }
+  var objs = [];
+  function spawn() {
+    objs.forEach(function (o) { scene.remove(o.g); }); objs = [];
+    var kinds = shuffle(HZ.concat(shuffle(['dman', 'dlamp', 'dbin']).slice(0, 2)));
+    kinds.forEach(function (k, i) {
+      var b = build(k), side = i % 2 ? 1 : -1, z = -14 - i * 12, x;
+      if (k === 'wire' || k === 'light' || k === 'dlamp') x = side * 6.9; else if (k === 'garbage' || k === 'dbin') x = side * 5.6; else x = side * 2.2;
+      b.g.position.set(x, 0, z); if (side > 0 && (k === 'wire' || k === 'light' || k === 'dlamp')) b.g.rotation.y = Math.PI;
+      scene.add(b.g);
+      var ring = add(null, new THREE.RingGeometry(1.7, 2.0, 28), new THREE.MeshBasicMaterial({ color: 0xffd15c, transparent: true, opacity: 0.0, side: THREE.DoubleSide }), x, 0.25, z); ring.rotation.x = -Math.PI / 2;
+      objs.push({ k: k, g: b.g, anim: b.anim, x: x, z: z, ring: ring, done: false });
+    });
+  }
+
+  /* ---------- game state ---------- */
+  var S = { x: 0, z: START_Z - 4, yaw: 0, score: 0, streak: 0, asked: 0, right: 0, missed: {}, running: false, modal: false, t: 0 };
+  var keys = {}, near = null, best = +(localStorage.getItem('khi.gameBest') || 0);
+  function hud() { $('hScore').textContent = 'Score ' + S.score; $('hStreak').textContent = 'Streak ' + S.streak; $('hFound').textContent = 'Checked ' + objs.filter(function (o) { return o.done; }).length + '/' + objs.length; }
+  function reset() { S.x = 0; S.z = START_Z - 4; S.score = 0; S.streak = 0; S.asked = 0; S.right = 0; S.missed = {}; spawn(); hud(); }
+  addEventListener('keydown', function (e) { keys[e.key.toLowerCase()] = true; if (!S.running) return; if (S.modal) { if (e.key === 'Escape') closeModal(); return; } if (e.key === 'e' || e.key === 'Enter' || e.key === ' ') inspect(); if (e.key === 'b') book(); e.preventDefault && ['arrowup', 'arrowdown', ' '].indexOf(e.key.toLowerCase()) >= 0 && e.preventDefault(); });
+  addEventListener('keyup', function (e) { keys[e.key.toLowerCase()] = false; });
+  Array.prototype.forEach.call(document.querySelectorAll('#pad button'), function (b) { var k = { up: 'w', left: 'a', down: 's', right: 'd' }[b.dataset.k];
+    b.addEventListener('pointerdown', function (e) { e.preventDefault(); keys[k] = true; }); ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (ev) { b.addEventListener(ev, function () { keys[k] = false; }); }); });
+  $('act').addEventListener('click', function () { if (S.running && !S.modal) inspect(); });
+  $('bBook').addEventListener('click', function () { if (S.running && !S.modal) book(); });
+
+  /* ---------- screens ---------- */
+  function show(html) { $('card').innerHTML = html; $('modal').style.display = 'flex'; S.modal = true; var f = $('card').querySelector('button'); if (f) f.focus(); }
+  function closeModal() { $('modal').style.display = 'none'; S.modal = false; }
+  function btn(id, label, cls) { return '<button class="btn ' + (cls || '') + '" id="' + id + '" type="button">' + label + '</button>'; }
+  function start() {
+    show('<h2>Gali Scout 3D</h2><p>Walk down a Karachi street, spot the hazards, and report them the right way. You will learn what each hazard looks like, <b>who</b> to call and <b>which number</b> to dial.</p>' +
+      '<div class="clue"><b>Controls:</b> Arrow keys or WASD to walk. Press <b>E</b> (or tap <b>Inspect</b>) near a glowing ring. Press <b>B</b> for the Number book.</div>' +
+      '<div class="tip"><b>Stay safe:</b> your scout stops a safe distance from dangerous things. In real life never go near open manholes, wires or sewage water.</div>' +
+      '<p>Not everything odd is a hazard. A false report wastes a repair team\u2019s time.</p><div class="row">' + btn('go', 'Start patrol', 'gold') + btn('bk', 'Number book', 'ghost') + '</div>');
+    $('go').onclick = function () { reset(); closeModal(); S.running = true; }; $('bk').onclick = function () { book(start); };
+  }
+  function book(back) {
+    var h = '<h2>Number book</h2><p>Study these, then spot the hazards. Questions will ask you to remember them.</p>';
+    Object.keys(AU).forEach(function (k) { var a = AU[k]; h += '<div class="book"><span class="num">' + a.num + '</span><div><b>' + a.n + '</b><small>' + a.what + (a.note ? ' ' + a.note : '') + '</small></div></div>'; });
+    h += '<p><b>Emergencies (someone is hurt or in danger)</b></p>'; EM.forEach(function (e) { h += '<div class="book"><span class="num">' + e[1] + '</span><div><b>' + e[0] + '</b><small>' + e[2] + '</small></div></div>'; });
+    h += '<p style="font-size:13px;opacity:.8">Numbers checked on 22 Dec 2026 against official and news sources. They can change, so confirm on each office\u2019s official site.</p>' + btn('cl', back ? 'Back' : 'Close', 'gold');
+    show(h); $('cl').onclick = function () { back ? back() : closeModal(); };
+  }
+  // one multiple-choice step: opts = [text, ...], right = index of correct, fb = text shown after answering
+  function step(title, body, opts, rightText, fbRight, fbWrong, done) {
+    var h = '<h2>' + title + '</h2>' + body + '<div class="row" style="flex-direction:column">';
+    opts.forEach(function (o, i) { h += '<button class="opt" data-i="' + i + '" type="button">' + o + '</button>'; });
+    show(h + '</div><p class="fb" id="fb"></p><div id="nx"></div>');
+    var locked = false;
+    Array.prototype.forEach.call($('card').querySelectorAll('.opt'), function (b) {
+      b.onclick = function () {
+        if (locked) return; locked = true; var ok = opts[+b.dataset.i] === rightText;
+        Array.prototype.forEach.call($('card').querySelectorAll('.opt'), function (n) { n.disabled = true; if (n.textContent === rightText) n.classList.add('ok'); });
+        if (!ok) b.classList.add('no');
+        $('fb').textContent = ok ? fbRight : fbWrong; $('nx').innerHTML = btn('nx2', 'Next', 'gold'); $('nx2').focus();
+        $('nx2').onclick = function () { done(ok); };
+      };
+    });
+  }
+  function near1() {
+    var best = null, bd = 99; objs.forEach(function (o) { if (o.done) return; var d = Math.hypot(o.x - S.x, o.z - S.z); if (d < 5.8 && d < bd) { bd = d; best = o; } }); return best;
+  }
+  function inspect() { var o = near1(); if (o) ask(o); }
+  function ask(o) {
+    var T = TY[o.k], earned = 0, allRight = true;
+    function award(p) { earned += p; S.score += p; }
+    var names = HZ.map(function (k) { return TY[k].n; }), correctName = T.hz ? T.n : 'Not a hazard';
+    var opts = shuffle(T.hz ? [T.n].concat(shuffle(names.filter(function (n) { return n !== T.n; })).slice(0, 2), ['Not a hazard']) : ['Not a hazard'].concat(shuffle(names).slice(0, 3)));
+    step('What do you see?', '<div class="clue">' + T.clue + '</div><p>What is it?</p>', opts, correctName,
+      'Good eye! +10', T.hz ? 'Not quite. It is a ' + T.n.toLowerCase() + '.' : 'False alarm. ' + T.why,
+      function (ok) {
+        S.asked++; if (ok) { S.right++; award(10); } else allRight = false;
+        if (!T.hz) { finish(o, T, earned, allRight, ok); return; }
+        var a = AU[T.au], others = shuffle(Object.keys(AU).filter(function (k) { return k !== T.au; })).slice(0, 2);
+        step('Who fixes this?', '<p>Pick the office to report a <b>' + T.n.toLowerCase() + '</b> to.</p>', shuffle([a.n].concat(others.map(function (k) { return AU[k].n; }))), a.n,
+          'Correct! +10', 'The right office is ' + a.n + '. They handle: ' + a.what,
+          function (ok2) {
+            S.asked++; if (ok2) { S.right++; award(10); } else allRight = false;
+            var pool = Object.keys(AU).map(function (k) { return AU[k].num; }).concat(EM.map(function (e) { return e[1]; })), seen = {}; seen[a.num] = 1;
+            var nums = [a.num]; shuffle(pool).forEach(function (n) { if (!seen[n] && nums.length < 3) { seen[n] = 1; nums.push(n); } });
+            step('Remember the number', '<p>What number do you call for <b>' + a.n + '</b>?</p>', shuffle(nums), a.num,
+              'Spot on! +10', 'It is ' + a.num + '. Say it out loud three times!',
+              function (ok3) { S.asked++; if (ok3) { S.right++; award(10); } else { allRight = false; S.missed[a.n] = a.num; } finish(o, T, earned, allRight, ok && ok2 && ok3); });
+          });
+      });
+  }
+  function finish(o, T, earned, allRight, perfect) {
+    var bonus = 0; if (perfect && T.hz) { S.streak++; bonus = 5 * Math.min(S.streak, 4); S.score += bonus; earned += bonus; } else if (!perfect) S.streak = 0;
+    o.done = true; o.ring.material.color.set(0x2e8b57); o.ring.material.opacity = 0.6; hud();
+    var h = '<h2>' + (T.hz ? 'Report sent' : 'Checked') + ' (+' + earned + ')</h2><p>' + T.why + '</p>' + (T.safe ? '<div class="tip"><b>Stay safe:</b> ' + T.safe + '</div>' : '') +
+      (bonus ? '<p class="fb">Perfect report! Streak bonus +' + bonus + '</p>' : '') + btn('ct', objs.every(function (x) { return x.done; }) ? 'See results' : 'Keep walking', 'gold');
+    show(h); $('ct').onclick = function () { if (objs.every(function (x) { return x.done; })) end(); else closeModal(); };
+  }
+  function end() {
+    var newBest = S.score > best; if (newBest) { best = S.score; try { localStorage.setItem('khi.gameBest', best); } catch (e) {} }
+    var miss = Object.keys(S.missed), pct = S.asked ? Math.round(S.right / S.asked * 100) : 0;
+    var h = '<h2>Patrol complete!</h2><p class="num">' + S.score + ' points' + (newBest ? ' (new best!)' : '') + '</p><p>You answered ' + S.right + ' of ' + S.asked + ' correctly (' + pct + '%). Best score: ' + best + '.</p>';
+    h += miss.length ? '<div class="tip"><b>Numbers to practise:</b><br>' + miss.map(function (n) { return n + ': <b>' + S.missed[n] + '</b>'; }).join('<br>') + '</div>' : '<div class="tip">You remembered every number. Shabash, Scout!</div>';
+    h += '<p>Now help your real gali: open the map and confirm problems you can actually see.</p><div class="row">' + btn('ag', 'Play again', 'gold') + '<a class="btn" href="index.html" style="text-decoration:none;display:inline-flex;align-items:center">Open the map</a>' + btn('bk2', 'Number book', 'ghost') + '</div>';
+    show(h); $('ag').onclick = function () { reset(); closeModal(); }; $('bk2').onclick = function () { book(end); };
+  }
+
+  /* ---------- main loop ---------- */
+  var last = performance.now(), walkT = 0;
+  function frame(now) {
+    requestAnimationFrame(frame);
+    var dt = Math.min(0.05, (now - last) / 1000); last = now; S.t += dt;
+    var moving = false;
+    if (S.running && !S.modal) {
+      var vx = ((keys.d || keys.arrowright) ? 1 : 0) - ((keys.a || keys.arrowleft) ? 1 : 0), vz = ((keys.s || keys.arrowdown) ? 1 : 0) - ((keys.w || keys.arrowup) ? 1 : 0);
+      if (vx || vz) {
+        var l = Math.hypot(vx, vz), nx = S.x + vx / l * 7 * dt, nz = S.z + vz / l * 7 * dt;
+        nx = Math.max(-8.2, Math.min(8.2, nx)); nz = Math.max(END_Z + 3, Math.min(START_Z, nz));
+        objs.forEach(function (o) { var T = TY[o.k], dx = nx - o.x, dz = nz - o.z, d = Math.hypot(dx, dz); if (d < T.keep && d > 0.001) { nx = o.x + dx / d * T.keep; nz = o.z + dz / d * T.keep; } });
+        S.x = nx; S.z = nz; moving = true;
+        var want = Math.atan2(-vx, -vz), df = Math.atan2(Math.sin(want - S.yaw), Math.cos(want - S.yaw)); S.yaw += df * Math.min(1, dt * 12);
+      }
+    }
+    if (moving) walkT += dt * 11;
+    me.position.set(S.x, 0.2, S.z); me.rotation.y = S.yaw; swing(me, walkT, moving ? 1 : 0);
+    npcs.forEach(function (n) { n.z += n.dir * n.sp * dt; if (n.z < END_Z + 4) n.dir = 1; if (n.z > START_Z) n.dir = -1; n.t += dt * n.sp * 5; n.g.position.set(n.x, 0.2, n.z); n.g.rotation.y = n.dir > 0 ? Math.PI : 0; swing(n.g, n.t, 1); });
+    rickZ -= 5 * dt; if (rickZ < END_Z + 4) rickZ = START_Z + 4; rick.position.z = rickZ;
+    objs.forEach(function (o) { if (o.anim) o.anim(S.t); });
+    near = S.running && !S.modal ? near1() : null;
+    objs.forEach(function (o) { if (!o.done) o.ring.material.opacity = (o === near) ? 0.55 + Math.sin(S.t * 6) * 0.25 : 0.0; });
+    var pr = $('prompt'); if (near) { pr.style.display = 'block'; pr.textContent = 'Tap Inspect or press E to check this'; } else pr.style.display = 'none';
+    var tx = S.x * 0.6, tz = S.z;
+    camera.position.x += (tx - camera.position.x) * Math.min(1, dt * 5); camera.position.y = 7.5; camera.position.z += (tz + 10 - camera.position.z) * Math.min(1, dt * 5);
+    camera.lookAt(S.x * 0.8, 1.5, S.z - 4);
+    renderer.render(scene, camera);
+  }
+  camera.position.set(0, 7.5, S.z + 10); spawn(); hud(); start(); requestAnimationFrame(frame);
+  window.KG = { S: S, objs: function () { return objs; }, ask: ask, near1: near1 }; // handy for testing
+})();
+</script>
+</body>
+</html>
