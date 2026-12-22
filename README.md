@@ -57,10 +57,10 @@ HTML, CSS, JavaScript, MapLibre GL, Supabase (Postgres, Auth, Realtime, Storage,
 
 ## Known limitations
 
-- The block leaderboard compares you with sample blocks, not real data
+- The block leaderboard compares you with sample blocks, not real data (and the Salam form saves locally only)
 - Photo metadata is removed in the browser only, so a direct API upload could skip that step
-- Storage has no file size or type limit set yet
-- Water logs do not check that the location is inside Karachi
+- Storage size and file type limits are set in the Supabase dashboard, not in SQL
+- Only the second user who marks an alert "Fixed" receives +1 point
 - Address search uses the free public Nominatim service: one request per button press, no search-as-you-type. Map data is from OpenStreetMap contributors
 
 See `KNOWN_ISSUES.md` for details.

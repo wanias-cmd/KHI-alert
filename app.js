@@ -82,7 +82,15 @@ function saveDemo(){try{localStorage.setItem('khi.demoAlerts',JSON.stringify(dem
 
 /* ---------- 2. helpers ---------- */
 function $(i){return document.getElementById(i)}
-function esc(s){var d=document.createElement('div');d.textContent=s;return d.innerHTML}
+// Escape HTML special chars including quotes and ampersand so values are safe inside text and attributes.
+function esc(s){
+  return String(s==null?'':s)
+    .replace(/&/g,'&amp;')
+    .replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;')
+    .replace(/'/g,'&#39;');
+}
 function ls(k,d){try{return JSON.parse(localStorage.getItem('khi.'+k))||d}catch(e){return d}}
 function saveP(){try{localStorage.setItem('khi.player',JSON.stringify(P))}catch(e){}}
 function toast(m){var t=$('toast');t.textContent=m;t.className='show';clearTimeout(toast.k);toast.k=setTimeout(function(){t.className=''},3200)}
@@ -96,7 +104,12 @@ function shrink(file){ // resize + re-encode: also strips hidden GPS data from t
     img.onload=function(){var k=Math.min(1,1000/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=img.width*k;c.height=img.height*k;
       c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(function(b){b?res(b):rej(new Error('Photo failed'))},'image/jpeg',.7)};
     img.onerror=function(){rej(new Error('Could not read that photo'))};img.src=u})}
-function photoUrl(p){return sb?sb.storage.from('alert-photos').getPublicUrl(p).data.publicUrl:p}
+function photoUrl(p){
+  if(!p||!sb)return '';
+  var base=cfg.url+'/storage/v1/object/public/alert-photos/';
+  var url=sb.storage.from('alert-photos').getPublicUrl(p).data.publicUrl||'';
+  return url.indexOf(base)===0?url:'';
+}
 
 /* ---------- 3. auth & data (Supabase, or local demo mode if no keys) ---------- */
 function drawAuth(){
@@ -432,9 +445,20 @@ function drawList(){var L=$('list');L.innerHTML='';
     var d=document.createElement('div');d.className='al'+(x.id===hid?' on':'');d.id='al'+x.id;
     d.innerHTML='<div style="display:flex;gap:8px;align-items:center"><span class="al-icon" style="background:'+info.c+';color:'+info.tc+'">'+iconSvg(info.icon)+'</span><b>'+esc(tn(x.slug))+'</b></div>'+
       '<span style="font-size:13px">'+esc(x.gali)+' · '+x.confirms+' confirmed · '+ago(x.created_at)+'</span>'+(x.note?'<span style="font-size:14px">'+esc(x.note)+'</span>':'')+
-      (x.photo_path?'<img src="'+esc(photoUrl(x.photo_path))+'" alt="Photo of the problem" loading="lazy" style="width:100%;max-height:140px;object-fit:cover;border-radius:10px">':'')+
       '<div class="bar" title="Freshness"><div style="width:'+Math.round(x.freshness*100)+'%;background:'+info.c+'"></div></div>'+
       '<div class="acts"><button style="background:#0F5C63" data-a="still_there">Still there</button><button style="background:#2E8B57" data-a="fixed">Fixed</button><button style="background:#D64545" data-a="flag">Flag</button></div>';
+    // Build photo <img> via DOM property (never innerHTML) after validating Supabase storage base URL.
+    if(x.photo_path){
+      var pUrl=photoUrl(x.photo_path);
+      if(pUrl){
+        var img=document.createElement('img');
+        img.src=pUrl;
+        img.alt='Photo of the problem';
+        img.loading='lazy';
+        img.style.cssText='width:100%;max-height:140px;object-fit:cover;border-radius:10px';
+        d.insertBefore(img,d.querySelector('.bar'));
+      }
+    }
     // Show address safely using textContent (never raw innerHTML).
     if(x.address){
       var addrEl=document.createElement('span');
@@ -483,6 +507,7 @@ async function act(a,k){
       if(fl.length>=3)demoAlerts=demoAlerts.filter(function(x){return x.id!==a.id});
       saveDemo();toast('Demo: flagged ('+fl.length+'/3 flags hide an alert).');
     }else if(k==='still_there'){
+      if(a.reporter_id===me){toast(tr('You cannot confirm your own alert'));return}
       a.confirms++;a.freshness=1.0;a.last_confirmed_at=new Date().toISOString();
       if(!P.seen[a.id]){P.seen[a.id]=1;P.quest=Math.min(3,P.quest+1)}
       P.pts+=1;saveP();saveDemo();toast('Demo: thanks for confirming! +1 pt');
@@ -500,7 +525,7 @@ async function act(a,k){
     else{var p=await here(),r=await sb.rpc('cast_vote',{p_alert:a.id,p_type:k,p_lng:p.lng,p_lat:p.lat});if(r.error)throw r.error;
       if(k==='still_there'){if(!P.seen[a.id]){P.seen[a.id]=1;P.quest=Math.min(3,P.quest+1);saveP()}toast('Thanks for confirming!')}
       else toast('Noted. Two different people must say Fixed to close it.')}
-  }catch(e){toast(e.message||'Something went wrong')}
+  }catch(e){toast(tr(e.message||'Something went wrong'))}
   loadProfile();refresh()}
 // Geocode a road address with Nominatim (ONE request only when "Find on map" is clicked).
 $('findAddr').addEventListener('click',async function(){
@@ -692,7 +717,8 @@ var X = { // English text on the page : [Roman Urdu, Urdu]. Add more lines here 
  'Top level reached. City Hero!':['Aala darja hasil. City Hero!','اعلیٰ درجہ حاصل۔ سٹی ہیرو!'],
  'New Neighbour':['Naya Parosi','نیا پڑوسی'],'Gali Guide':['Gali Guide','گلی گائیڈ'],'Block Captain':['Block Captain','بلاک کیپٹن'],'City Hero':['City Hero','سٹی ہیرو'],
  'Loading your dashboard...':['Dashboard load ho raha hai...','ڈیش بورڈ لوڈ ہو رہا ہے...'],
- 'Could not load your dashboard. Please try again.':['Dashboard load nahi ho saka. Dobara koshish karein.','ڈیش بورڈ لوڈ نہیں ہو سکا۔ دوبارہ کوشش کریں۔']};
+ 'Could not load your dashboard. Please try again.':['Dashboard load nahi ho saka. Dobara koshish karein.','ڈیش بورڈ لوڈ نہیں ہو سکا۔ دوبارہ کوشش کریں۔'],
+ 'You cannot confirm your own alert':['Aap apne hi alert ki tasdeeq nahi kar sakte','آپ اپنے ہی الرٹ کی تصدیق نہیں کر سکتے']};
 var PH = {'e.g. Lane 4, Block C':['masalan Gali 4, Block C','مثلاً گلی 4، بلاک سی'],'Roman Urdu is fine':['Roman Urdu theek hai','رومن اردو ٹھیک ہے']};
 function tn(s){return (lang==='ro'&&TL[s])?TL[s][0]:(lang==='ur'&&TL[s])?TL[s][1]:typeInfo(s).n}
 var pickedIcon = 'generic';

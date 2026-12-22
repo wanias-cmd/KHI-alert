@@ -1,9 +1,8 @@
 -- KHI Alert consolidated database schema (for FRESH projects).
--- Merges the final state of supabase.sql and migrations 01, 02, 04, 05, 06.
+-- Merges the final state of supabase.sql and migrations 01 to 08.
 -- Safe to run twice (idempotent): uses IF NOT EXISTS, CREATE OR REPLACE,
--- DROP TRIGGER IF EXISTS, DROP POLICY IF EXISTS, and ON CONFLICT DO NOTHING.
+-- DROP ... IF EXISTS, and ON CONFLICT DO NOTHING.
 -- Run in Supabase > SQL Editor > New query > paste ALL > Run.
--- Does NOT drop existing tables or change any behavior, rule, or number.
 
 -- =====================================================================
 -- 1. EXTENSIONS
@@ -24,23 +23,8 @@ create table if not exists public.alert_types (
   id serial primary key,
   slug text unique not null,
   label_en text not null,
-  lifespan_hours numeric not null,
-  icon text not null default 'generic',
-  agency text not null default 'Concerned local authority',
-  is_builtin boolean not null default false,
-  created_by uuid references auth.users(id) on delete set null,
-  created_at timestamptz not null default now()
+  lifespan_hours numeric not null
 );
-
--- Ensure Task 6 columns exist if running on an older alert_types table.
-alter table public.alert_types add column if not exists icon text not null default 'generic';
-alter table public.alert_types add column if not exists agency text not null default 'Concerned local authority';
-alter table public.alert_types add column if not exists is_builtin boolean not null default false;
-alter table public.alert_types add column if not exists created_by uuid references auth.users(id) on delete set null;
-alter table public.alert_types add column if not exists created_at timestamptz not null default now();
-
-create unique index if not exists alert_types_label_lower_idx
-  on public.alert_types (lower(label_en));
 
 create table if not exists public.alerts (
   id uuid primary key default gen_random_uuid(),
@@ -56,10 +40,7 @@ create table if not exists public.alerts (
   created_at timestamptz not null default now(),
   address text
 );
-
--- Ensure Task 2 address column exists if running on an older alerts table.
 alter table public.alerts add column if not exists address text;
-
 create index if not exists alerts_location_idx on public.alerts using gist (location);
 
 create table if not exists public.votes (
@@ -92,12 +73,21 @@ create table if not exists public.app_settings (
   value numeric not null
 );
 
--- =====================================================================
--- 3. SEED REFERENCE DATA (built-in settings & alert types)
--- =====================================================================
 insert into public.app_settings (key, value)
 values ('confirm_radius_m', 100)  -- raise it for demos from home
 on conflict (key) do nothing;
+
+-- =====================================================================
+-- 3. ALERT_TYPES COLUMNS & SEED DATA
+-- =====================================================================
+alter table public.alert_types add column if not exists icon text not null default 'generic';
+alter table public.alert_types add column if not exists agency text not null default 'Concerned local authority';
+alter table public.alert_types add column if not exists is_builtin boolean not null default false;
+alter table public.alert_types add column if not exists created_by uuid references auth.users(id) on delete set null;
+alter table public.alert_types add column if not exists created_at timestamptz not null default now();
+
+create unique index if not exists alert_types_label_lower_idx
+  on public.alert_types (lower(label_en));
 
 insert into public.alert_types (slug, label_en, lifespan_hours, icon, agency, is_builtin) values
  ('flood',   'Flooded lane',          4,   'flood',   'KWSC (water and sewerage)',   true),
@@ -111,7 +101,6 @@ insert into public.alert_types (slug, label_en, lifespan_hours, icon, agency, is
  ('block',   'Blocked lane',          6,   'block',   'Town / union committee',      true)
 on conflict (slug) do nothing;
 
--- Keep icon, agency, and is_builtin updated if built-in rows existed from an older schema.
 update public.alert_types set icon = 'flood',   agency = 'KWSC (water and sewerage)',   is_builtin = true where slug = 'flood';
 update public.alert_types set icon = 'gutter',  agency = 'KWSC (water and sewerage)',   is_builtin = true where slug = 'gutter';
 update public.alert_types set icon = 'manhole', agency = 'KWSC (water and sewerage)',   is_builtin = true where slug = 'manhole';
@@ -123,9 +112,9 @@ update public.alert_types set icon = 'wire',    agency = 'K-Electric',          
 update public.alert_types set icon = 'block',   agency = 'Town / union committee',      is_builtin = true where slug = 'block';
 
 -- =====================================================================
--- 4. AUTH TRIGGER & BACKFILL (profiles created on sign-up)
+-- 4. PROFILES TRIGGER & BACKFILL
 -- =====================================================================
-create or replace function handle_new_user() returns trigger
+create or replace function public.handle_new_user() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
   insert into profiles (id, display_name)
@@ -136,9 +125,8 @@ end $$;
 drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
   after insert on auth.users
-  for each row execute function handle_new_user();
+  for each row execute function public.handle_new_user();
 
--- Backfill any existing auth.users rows that do not have a profiles row yet.
 insert into public.profiles (id, display_name)
 select id, coalesce(raw_user_meta_data->>'name', 'Neighbour')
 from auth.users
@@ -146,34 +134,13 @@ where id not in (select id from public.profiles)
 on conflict (id) do nothing;
 
 -- =====================================================================
--- 5. LIVE VIEW (freshness decay + address + public reporter_name)
--- =====================================================================
--- Freshness halves every "lifespan_hours" without confirmation.
--- reporter_name is NULL when reporter_id is null (seeded alerts / deleted users).
--- Exposes only display_name — never reporter_id or email.
-create or replace view public.alerts_live as
-select a.id, t.slug, t.label_en,
-       st_y(a.location::geometry) as lat, st_x(a.location::geometry) as lng,
-       a.gali, a.note, a.photo_path, a.created_at, a.last_confirmed_at,
-       1 + (select count(*) from votes v where v.alert_id = a.id and v.vote_type = 'still_there') as confirms,
-       (a.base_strength * power(0.5, (extract(epoch from (now() - a.last_confirmed_at)) / 3600.0) / t.lifespan_hours))::float8 as freshness,
-       a.address,
-       p.display_name as reporter_name
-from alerts a
-join alert_types t on t.id = a.type_id
-left join public.profiles p on p.id = a.reporter_id
-where a.status = 'active';
-
-grant select on public.alerts_live to anon, authenticated;
-
--- =====================================================================
--- 6. RPC FUNCTIONS (clean up old overloads first)
+-- 5. FUNCTIONS (drop old overloads first, final versions only)
 -- =====================================================================
 drop function if exists public.confirm_alert(uuid);
 drop function if exists public.fix_alert(uuid);
 drop function if exists public.report_alert(text, float8, float8, text, text, text);
 
--- 6a. Report an alert with trust rules + optional road address
+-- 5a. Report an alert with trust rules, photo path validation, and optional address
 create or replace function public.report_alert(
   p_slug text,
   p_lng float8,
@@ -184,9 +151,24 @@ create or replace function public.report_alert(
   p_address text
 )
 returns uuid language plpgsql security definer set search_path = public, extensions as $$
-declare v_id uuid; v_type int; v_pt geography := st_setsrid(st_makepoint(p_lng, p_lat), 4326)::geography;
+declare
+  v_id uuid;
+  v_type int;
+  v_pt geography := st_setsrid(st_makepoint(p_lng, p_lat), 4326)::geography;
+  v_photo text := nullif(btrim(coalesce(p_photo, '')), '');
 begin
-  if auth.uid() is null then raise exception 'Please wait a moment and try again (signing in)'; end if;
+  if auth.uid() is null then raise exception 'Please log in first'; end if;
+
+  if v_photo is not null then
+    if char_length(v_photo) > 120
+       or left(v_photo, char_length(auth.uid()::text) + 1) <> auth.uid()::text || '/'
+       or right(v_photo, 4) <> '.jpg'
+       or v_photo !~ '^[A-Za-z0-9._/-]+$'
+       or position('..' in v_photo) > 0 then
+      raise exception 'Invalid photo path';
+    end if;
+  end if;
+
   select id into v_type from alert_types where slug = p_slug;
   if v_type is null then raise exception 'Unknown problem type'; end if;
   if p_lat not between 24.4 and 25.5 or p_lng not between 66.5 and 67.6 then raise exception 'That spot is outside Karachi'; end if;
@@ -202,22 +184,24 @@ begin
     v_pt,
     left(p_gali, 40),
     left(nullif(p_note, ''), 100),
-    p_photo,
+    v_photo,
     left(nullif(btrim(p_address), ''), 200)
   ) returning id into v_id;
   return v_id;
 end $$;
 
--- 6b. Confirm / mark Fixed with proximity + two-person close rule
+-- 5b. Confirm / mark Fixed with proximity, no self-confirm, and two-person close rule
 create or replace function public.cast_vote(p_alert uuid, p_type text, p_lng float8, p_lat float8)
 returns void language plpgsql security definer set search_path = public, extensions as $$
 declare v_alert alerts%rowtype; v_pt geography := st_setsrid(st_makepoint(p_lng, p_lat), 4326)::geography;
         v_radius numeric := (select value from app_settings where key = 'confirm_radius_m');
 begin
-  if auth.uid() is null then raise exception 'Please wait a moment and try again (signing in)'; end if;
+  if auth.uid() is null then raise exception 'Please log in first'; end if;
   if p_type not in ('still_there','fixed') then raise exception 'Invalid vote'; end if;
   select * into v_alert from alerts where id = p_alert and status = 'active';
   if not found then raise exception 'This alert is no longer active'; end if;
+  if p_type = 'still_there' and v_alert.reporter_id = auth.uid() then
+    raise exception 'You cannot confirm your own alert'; end if;
   if st_distance(v_alert.location, v_pt) > v_radius then
     raise exception 'You need to be within % m of this alert to confirm it', v_radius::int; end if;
   if exists (select 1 from votes where alert_id = p_alert and voter_id = auth.uid() and created_at > now() - interval '1 hour') then
@@ -237,28 +221,29 @@ begin
   end if;
 end $$;
 
--- 6c. Abuse flag: 3 different people hide an alert
+-- 5c. Abuse flag: 3 different people hide an alert
 create or replace function public.flag_alert(p_alert uuid) returns void
 language plpgsql security definer set search_path = public as $$
 begin
-  if auth.uid() is null then raise exception 'Please wait a moment and try again (signing in)'; end if;
+  if auth.uid() is null then raise exception 'Please log in first'; end if;
   insert into flags (alert_id, user_id) values (p_alert, auth.uid()) on conflict do nothing;
   if (select count(*) from flags where alert_id = p_alert) >= 3 then update alerts set status = 'expired' where id = p_alert; end if;
 end $$;
 
--- 6d. Paani Aaya: log water arrival/stop (max 6/day, +1 pt)
+-- 5d. Paani Aaya: log water arrival/stop (Karachi bounds, max 6/day, +1 pt)
 create or replace function public.report_water(p_event text, p_lng float8, p_lat float8) returns void
 language plpgsql security definer set search_path = public, extensions as $$
 begin
-  if auth.uid() is null then raise exception 'Please wait a moment and try again (signing in)'; end if;
+  if auth.uid() is null then raise exception 'Please log in first'; end if;
   if p_event not in ('started','stopped') then raise exception 'Invalid event'; end if;
+  if p_lat not between 24.4 and 25.5 or p_lng not between 66.5 and 67.6 then raise exception 'That spot is outside Karachi'; end if;
   if (select count(*) from water_events where user_id = auth.uid() and created_at > now() - interval '1 day') >= 6 then
     raise exception 'Water tap limit reached for today'; end if;
   insert into water_events (user_id, location, event) values (auth.uid(), st_setsrid(st_makepoint(p_lng, p_lat), 4326)::geography, p_event);
   update profiles set points = points + 1 where id = auth.uid();
 end $$;
 
--- 6e. Usual water arrival time within 150 m (open to everyone)
+-- 5e. Usual water arrival time within 150 m (open to everyone)
 create or replace function public.water_usual(p_lng float8, p_lat float8) returns table (median_minutes int, n int)
 language sql stable security definer set search_path = public, extensions as $$
   select round(percentile_cont(0.5) within group (order by
@@ -269,7 +254,7 @@ language sql stable security definer set search_path = public, extensions as $$
     and st_dwithin(location, st_setsrid(st_makepoint(p_lng, p_lat), 4326)::geography, 150)
 $$;
 
--- 6f. Add a custom problem type (max 3 per user per 24 hours)
+-- 5f. Add a custom problem type (max 3 per user per 24 hours)
 create or replace function public.add_alert_type(p_label text, p_icon text)
 returns text
 language plpgsql security definer set search_path = public as $$
@@ -281,7 +266,7 @@ declare
   v_allowed text[] := array['flood','gutter','manhole','garbage','road','power','light','wire','block'];
 begin
   if auth.uid() is null then
-    raise exception 'Please log in first to add a problem type';
+    raise exception 'Please log in first';
   end if;
 
   if char_length(v_label) < 3 or char_length(v_label) > 30 then
@@ -327,7 +312,7 @@ begin
   end;
 end $$;
 
--- 6g. Current user's participation stats, weekly quest, and badges
+-- 5g. Current user's participation stats, weekly quest, and badges
 create or replace function public.get_my_stats()
 returns json
 language plpgsql security definer set search_path = public as $$
@@ -345,7 +330,7 @@ declare
   v_weekly_quest int;
 begin
   if v_uid is null then
-    raise exception 'Please log in first to view your dashboard';
+    raise exception 'Please log in first';
   end if;
 
   select
@@ -438,25 +423,23 @@ begin
 end $$;
 
 -- =====================================================================
--- 7. FUNCTION GRANTS & REVOKES
+-- 6. ALERTS_LIVE VIEW (last, depends on tables & alert_types columns)
 -- =====================================================================
-grant execute on function
-  public.report_alert(text, float8, float8, text, text, text, text),
-  public.cast_vote(uuid, text, float8, float8),
-  public.flag_alert(uuid),
-  public.report_water(text, float8, float8)
-to authenticated;
-
-grant execute on function public.water_usual(float8, float8) to anon, authenticated;
-
-revoke execute on function public.add_alert_type(text, text) from public, anon;
-grant execute on function public.add_alert_type(text, text) to authenticated;
-
-revoke execute on function public.get_my_stats() from public, anon;
-grant execute on function public.get_my_stats() to authenticated;
+create or replace view public.alerts_live as
+select a.id, t.slug, t.label_en,
+       st_y(a.location::geometry) as lat, st_x(a.location::geometry) as lng,
+       a.gali, a.note, a.photo_path, a.created_at, a.last_confirmed_at,
+       1 + (select count(*) from votes v where v.alert_id = a.id and v.vote_type = 'still_there') as confirms,
+       (a.base_strength * power(0.5, (extract(epoch from (now() - a.last_confirmed_at)) / 3600.0) / t.lifespan_hours))::float8 as freshness,
+       a.address,
+       p.display_name as reporter_name
+from alerts a
+join alert_types t on t.id = a.type_id
+left join public.profiles p on p.id = a.reporter_id
+where a.status = 'active';
 
 -- =====================================================================
--- 8. ROW LEVEL SECURITY & POLICIES
+-- 7. ROW LEVEL SECURITY POLICIES
 -- =====================================================================
 alter table public.profiles enable row level security;
 alter table public.alert_types enable row level security;
@@ -473,7 +456,32 @@ drop policy if exists "read own profile" on public.profiles;
 create policy "read own profile" on public.profiles for select using (id = auth.uid());
 
 -- =====================================================================
--- 9. PHOTO STORAGE BUCKET & POLICY
+-- 8. GRANTS & REVOKES
+-- =====================================================================
+grant select on public.alerts_live to anon, authenticated;
+
+revoke execute on function
+  public.report_alert(text, float8, float8, text, text, text, text),
+  public.cast_vote(uuid, text, float8, float8),
+  public.flag_alert(uuid),
+  public.report_water(text, float8, float8),
+  public.add_alert_type(text, text),
+  public.get_my_stats()
+from public, anon;
+
+grant execute on function
+  public.report_alert(text, float8, float8, text, text, text, text),
+  public.cast_vote(uuid, text, float8, float8),
+  public.flag_alert(uuid),
+  public.report_water(text, float8, float8),
+  public.add_alert_type(text, text),
+  public.get_my_stats()
+to authenticated;
+
+grant execute on function public.water_usual(float8, float8) to anon, authenticated;
+
+-- =====================================================================
+-- 9. STORAGE BUCKET & POLICY
 -- =====================================================================
 insert into storage.buckets (id, name, public)
 values ('alert-photos', 'alert-photos', true)
