@@ -4,22 +4,22 @@ Issues spotted during project audits, with resolved items marked.
 
 ## Security & Database Rules
 1. **~~`report_water` has no Karachi bounding-box check~~ (Fixed 2026-12-22)**
-   Fixed in `migrations/07_security_fixes.sql` and consolidated `supabase.sql`: `public.report_water` rejects coordinates outside `p_lat between 24.4 and 25.5` and `p_lng between 66.5 and 67.6` with `'That spot is outside Karachi'`.
+   Fixed in `migrations/07_security_fixes.sql` and `supabase.sql`: `public.report_water` rejects coordinates outside `p_lat between 24.4 and 25.5` and `p_lng between 66.5 and 67.6`.
 2. **~~Reporters can self-confirm their own alert to keep it fresh~~ (Fixed 2026-12-22)**
-   Fixed in `migrations/07_security_fixes.sql` and consolidated `supabase.sql`: `public.cast_vote` raises `'You cannot confirm your own alert'` when `p_type = 'still_there'` and `v_alert.reporter_id = auth.uid()`, without updating `last_confirmed_at`, `base_strength`, or points.
-3. **Storage size and file type limits are set in the Supabase dashboard, not in SQL**
-   The `alert-photos` Storage policy checks folder ownership (`auth.uid()`), and `report_alert` validates `p_photo` (`<uid>/...jpg`, max 120 chars, safe chars). Storage size and file type limits are set in the Supabase dashboard, not in SQL.
-4. **EXIF stripping happens only in the browser**
-   `shrink()` re-encodes images on a `<canvas>` client-side to strip GPS metadata. A direct API upload to Storage could bypass this.
-5. **`cast_vote('fixed')` points go only to the closing voter**
-   Only the 2nd distinct user who votes `'fixed'` receives +1 point; the 1st `'fixed'` voter gets 0 points.
+   Fixed in `migrations/07_security_fixes.sql` and `supabase.sql`: `public.cast_vote` blocks self-confirmation on `'still_there'`.
+3. **~~Storage bucket has no file size or MIME-type limit in SQL~~ (Fixed 2026-12-23)**
+   Fixed in `migrations/09_final_fixes.sql` and `supabase.sql`: `storage.buckets` sets `file_size_limit = 2097152` (2 MB) and `allowed_mime_types = array['image/jpeg']` on `alert-photos`, and browser `shrink()` retries at lower quality if needed.
+4. **EXIF stripping happens only in the browser (accepted limitation)**
+   `shrink()` re-encodes photos as JPEG on a `<canvas>` client-side to strip GPS metadata. Server-side EXIF stripping would require a Supabase Edge Function.
+5. **`cast_vote('fixed')` points go only to the closing voter (intended behavior)**
+   Only the 2nd distinct user who votes `'fixed'` receives +1 point; this prevents two users from farming points on the first tap and rewards the neighbour who verifies and closes the resolved alert.
 
 ## App-Only State & Minor Bugs
-6. **Block leaderboard and Salam form are `localStorage`-only**
-   Badges, weekly quest, and participation counts now come from the database via `get_my_stats()` (Task 8). Only the block leaderboard (which compares the user against sample blocks `Block 3`, `Block C`, `Gali 4 area`) and `Send salam` messages stay in `localStorage`.
-7. **Alert list sort order**
-   `drawList()` sorts by `p.freshness - q.freshness` (ascending), showing the oldest/most-faded alerts at the top.
+6. **~~Block leaderboard~~ (Fixed 2026-12-23) and Salam form**
+   Block leaderboard now reads real aggregated block points from the database (`get_block_leaderboard`, minimum 2 members per block, `set_my_block` to join). Only the `Send salam` contact form stays in `localStorage`.
+7. **~~Alert list sort order~~ (Fixed 2026-12-23)**
+   `drawList()` now sorts by `freshness` descending (freshest alerts first).
 8. **~~`README.md` limits are outdated~~ (Fixed 2026-12-22)**
-   `README.md` now matches `supabase.sql` (`25 m` duplicate check, `5 reports per hour`, Karachi bounds on water logs, and updated feature/limitation notes).
-9. **Live keys committed in `config.js`**
-   `config.js` currently has a Supabase URL and publishable key committed (public by design, safe with RLS). Clear both values to run in offline demo mode.
+   `README.md` matches the database rules and current limitations.
+9. **Publishable key in `config.js` (by design)**
+   The publishable (`anon`) key in `config.js` is public by design and safe with Row Level Security. Never put a `service_role` key in the project.

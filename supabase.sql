@@ -16,8 +16,10 @@ create table if not exists public.profiles (
   id uuid primary key references auth.users on delete cascade,
   display_name text not null default 'Neighbour',
   points int not null default 0,
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  block_name text
 );
+alter table public.profiles add column if not exists block_name text;
 
 create table if not exists public.alert_types (
   id serial primary key,
@@ -422,6 +424,50 @@ begin
   );
 end $$;
 
+-- 5h. Save or clear current user's block name
+create or replace function public.set_my_block(p_name text)
+returns text
+language plpgsql security definer set search_path = public as $$
+declare
+  v_uid uuid := auth.uid();
+  v_name text := regexp_replace(btrim(coalesce(p_name, '')), '\s+', ' ', 'g');
+begin
+  if v_uid is null then
+    raise exception 'Please log in first';
+  end if;
+
+  if v_name = '' then
+    update public.profiles set block_name = null where id = v_uid;
+    return null;
+  end if;
+
+  if char_length(v_name) < 3 or char_length(v_name) > 30 then
+    raise exception 'Block name must be 3 to 30 characters';
+  end if;
+
+  if v_name !~ '^[A-Za-z0-9 -]+$' then
+    raise exception 'Use only letters, numbers, spaces and hyphens';
+  end if;
+
+  update public.profiles set block_name = v_name where id = v_uid;
+  return v_name;
+end $$;
+
+-- 5i. Public block leaderboard (top 10 blocks with at least 2 members)
+create or replace function public.get_block_leaderboard()
+returns table (block_name text, total_points bigint, member_count int)
+language sql stable security definer set search_path = public as $$
+  select min(btrim(p.block_name)) as block_name,
+         sum(p.points)::bigint as total_points,
+         count(*)::int as member_count
+  from public.profiles p
+  where p.block_name is not null and btrim(p.block_name) <> ''
+  group by lower(btrim(p.block_name))
+  having count(*) >= 2
+  order by total_points desc, member_count desc
+  limit 10
+$$;
+
 -- =====================================================================
 -- 6. ALERTS_LIVE VIEW (last, depends on tables & alert_types columns)
 -- =====================================================================
@@ -436,7 +482,8 @@ select a.id, t.slug, t.label_en,
 from alerts a
 join alert_types t on t.id = a.type_id
 left join public.profiles p on p.id = a.reporter_id
-where a.status = 'active';
+where a.status = 'active'
+  and a.last_confirmed_at > now() - interval '24 hours';
 
 -- =====================================================================
 -- 7. ROW LEVEL SECURITY POLICIES
@@ -466,7 +513,8 @@ revoke execute on function
   public.flag_alert(uuid),
   public.report_water(text, float8, float8),
   public.add_alert_type(text, text),
-  public.get_my_stats()
+  public.get_my_stats(),
+  public.set_my_block(text)
 from public, anon;
 
 grant execute on function
@@ -475,10 +523,14 @@ grant execute on function
   public.flag_alert(uuid),
   public.report_water(text, float8, float8),
   public.add_alert_type(text, text),
-  public.get_my_stats()
+  public.get_my_stats(),
+  public.set_my_block(text)
 to authenticated;
 
-grant execute on function public.water_usual(float8, float8) to anon, authenticated;
+grant execute on function
+  public.water_usual(float8, float8),
+  public.get_block_leaderboard()
+to anon, authenticated;
 
 -- =====================================================================
 -- 9. STORAGE BUCKET & POLICY
@@ -486,6 +538,11 @@ grant execute on function public.water_usual(float8, float8) to anon, authentica
 insert into storage.buckets (id, name, public)
 values ('alert-photos', 'alert-photos', true)
 on conflict do nothing;
+
+update storage.buckets
+set file_size_limit = 2097152,
+    allowed_mime_types = array['image/jpeg']
+where id = 'alert-photos';
 
 drop policy if exists "upload own photos" on storage.objects;
 create policy "upload own photos" on storage.objects for insert to authenticated

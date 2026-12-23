@@ -58,8 +58,8 @@ var urlProblem = '';
 })();
 var sb = (cfg.url && cfg.key && window.supabase) ? supabase.createClient(cfg.url, cfg.key) : null;
 var demoMode = !sb;
-var me = null, meName = '', authTab = 'login', A = [], sel = null, hid = null, markers = [], spotMk = null;
-var P = ls('player', {pts:0,quest:0,seen:{},rep:0,light:0,water:0,block:'Your block',msgs:[]});
+var me = null, meName = '', authTab = 'login', A = [], sel = null, hid = null, markers = [], spotMk = null, boardRows = [];
+var P = ls('player', {pts:0,quest:0,seen:{},rep:0,light:0,water:0,block:'',msgs:[]});
 // Cached copy of get_my_stats(); database is always the source of truth.
 var myStats = ls('stats', null);
 
@@ -71,7 +71,7 @@ function defaultDemoAlerts(){
     {id:'d2',slug:'gutter',lat:24.8590,lng:66.9985,gali:'Lane 2',note:'Overflowing since morning',photo_path:null,created_at:new Date(now-3*h).toISOString(),last_confirmed_at:new Date(now-3*h).toISOString(),confirms:1,freshness:0.94,reporter_id:'seed',reporter_name:'Sana'},
     {id:'d3',slug:'power',lat:24.8610,lng:67.0075,gali:'Main gali',note:'Load shedding',photo_path:null,created_at:new Date(now-1*h).toISOString(),last_confirmed_at:new Date(now-1*h).toISOString(),confirms:3,freshness:0.84,reporter_id:null,reporter_name:null},
     {id:'d4',slug:'garbage',lat:24.8575,lng:67.0020,gali:'Block C',note:'Heap near the park gate',photo_path:null,created_at:new Date(now-20*h).toISOString(),last_confirmed_at:new Date(now-20*h).toISOString(),confirms:1,freshness:0.82,reporter_id:'seed',reporter_name:'Ahmed'},
-    {id:'d5',slug:'light',lat:24.8645,lng:67.0055,gali:'Lane 7',note:'Streetlight out, very dark',photo_path:null,created_at:new Date(now-48*h).toISOString(),last_confirmed_at:new Date(now-48*h).toISOString(),confirms:1,freshness:0.82,reporter_id:null,reporter_name:null},
+    {id:'d5',slug:'light',lat:24.8645,lng:67.0055,gali:'Lane 7',note:'Streetlight out, very dark',photo_path:null,created_at:new Date(now-23*h).toISOString(),last_confirmed_at:new Date(now-23*h).toISOString(),confirms:1,freshness:0.91,reporter_id:null,reporter_name:null},
     {id:'d6',slug:'road',lat:24.8630,lng:66.9965,gali:'Lane 1',note:'Road dug up for pipe repair',photo_path:null,created_at:new Date(now-24*h).toISOString(),last_confirmed_at:new Date(now-24*h).toISOString(),confirms:2,freshness:0.90,reporter_id:'seed',reporter_name:'Hina'}
   ];
 }
@@ -94,16 +94,31 @@ function esc(s){
 function ls(k,d){try{return JSON.parse(localStorage.getItem('khi.'+k))||d}catch(e){return d}}
 function saveP(){try{localStorage.setItem('khi.player',JSON.stringify(P))}catch(e){}}
 function toast(m){var t=$('toast');t.textContent=m;t.className='show';clearTimeout(toast.k);toast.k=setTimeout(function(){t.className=''},3200)}
-function ago(t){var m=Math.round((Date.now()-Date.parse(t))/60000);if(m<2)return'just now';if(m<60)return m+' minutes ago';var h=Math.round(m/60);if(h<48)return h+' hours ago';return Math.round(h/24)+' days ago'}
+function ago(t){var m=Math.round((Date.now()-Date.parse(t))/60000);if(m<2)return'just now';if(m<60)return m+(m===1?' minute ago':' minutes ago');var h=Math.round(m/60);if(h<48)return h+(h===1?' hour ago':' hours ago');var d=Math.round(h/24);return d+(d===1?' day ago':' days ago')}
 function here(){return new Promise(function(res,rej){
   if(!navigator.geolocation)return rej(new Error('This phone cannot share its location'));
   navigator.geolocation.getCurrentPosition(function(p){res({lat:p.coords.latitude,lng:p.coords.longitude})},
     function(){rej(new Error('Please allow location access to do this'))},{enableHighAccuracy:true,timeout:12000})})}
-function shrink(file){ // resize + re-encode: also strips hidden GPS data from the photo
+function encodeJpeg(canvas, quality){
+  return new Promise(function(res,rej){
+    canvas.toBlob(function(b){b?res(b):rej(new Error('Photo failed'))},'image/jpeg',quality);
+  });
+}
+function shrink(file){ // resize + re-encode as JPEG under 2 MB (also strips hidden GPS data)
   return new Promise(function(res,rej){var img=new Image(),u=URL.createObjectURL(file);
-    img.onload=function(){var k=Math.min(1,1000/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=img.width*k;c.height=img.height*k;
-      c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(function(b){b?res(b):rej(new Error('Photo failed'))},'image/jpeg',.7)};
-    img.onerror=function(){rej(new Error('Could not read that photo'))};img.src=u})}
+    img.onload=async function(){
+      try{
+        var k=Math.min(1,1000/Math.max(img.width,img.height)),c=document.createElement('canvas');
+        c.width=Math.max(1,Math.round(img.width*k));c.height=Math.max(1,Math.round(img.height*k));
+        c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+        URL.revokeObjectURL(u);
+        var b=await encodeJpeg(c,0.7);
+        if(b.size>2097152){b=await encodeJpeg(c,0.45)}
+        if(b.size>2097152){return rej(new Error('Photo is too large (max 2 MB)'))}
+        res(b);
+      }catch(err){rej(err)}
+    };
+    img.onerror=function(){URL.revokeObjectURL(u);rej(new Error('Could not read that photo'))};img.src=u})}
 function photoUrl(p){
   if(!p||!sb)return '';
   var base=cfg.url+'/storage/v1/object/public/alert-photos/';
@@ -113,10 +128,14 @@ function photoUrl(p){
 
 /* ---------- 3. auth & data (Supabase, or local demo mode if no keys) ---------- */
 function drawAuth(){
-  var pts=$('pts'), inB=$('loginBtn'), outB=$('logoutBtn'), dashB=$('dashBtn');
+  var pts=$('pts'), ptsN=$('ptsName'), ptsV=$('ptsVal'), inB=$('loginBtn'), outB=$('logoutBtn'), dashB=$('dashBtn');
   if(me){
-    pts.textContent=(meName||'Neighbour')+' · '+P.pts+' pts';
-    pts.style.background='#F2A900';pts.style.color='#1F2933';pts.style.padding='8px 12px';pts.style.borderRadius='999px';
+    var nm=meName||'Neighbour';
+    if(ptsN)ptsN.textContent=nm;
+    if(ptsV)ptsV.textContent=P.pts+' pts';
+    pts.title=nm+' · '+P.pts+' pts';
+    pts.setAttribute('aria-label',nm+', '+P.pts+' points');
+    pts.style.background='#F2A900';pts.style.color='#1F2933';
     if(dashB){dashB.style.background='#1E7FC4';dashB.style.color='#FFFFFF'}
     if(outB){outB.style.background='#D64545';outB.style.color='#FFFFFF'}
     pts.hidden=false; outB.hidden=false; dashB.hidden=false; inB.hidden=true;
@@ -171,19 +190,22 @@ async function loadProfile(user){
       metaName=uRes.data.user.user_metadata.name||'';
     }
   }
-  var r=await sb.from('profiles').select('display_name,points').eq('id',me).maybeSingle();
+  var r=await sb.from('profiles').select('display_name,points,block_name').eq('id',me).maybeSingle();
   if(r.error){
     console.error('Could not load profile:', r.error);
   }
   if(r.data){
     meName=r.data.display_name||metaName||'Neighbour';
     P.pts=r.data.points||0;
+    P.block=r.data.block_name||'';
+    if(myStats)myStats.points=P.pts;
+    if($('myBlock'))$('myBlock').value=P.block;
     saveP();
   }else{
     // No profiles row yet (e.g. trigger missing or different project): show name from auth metadata.
     meName=metaName||'Neighbour';
   }
-  drawAuth();drawScout();drawBoard();
+  drawAuth();drawScout();loadBoard();
   await loadMyStats(true);
 }
 // Translate helper for JS-rendered strings.
@@ -341,7 +363,8 @@ async function loadTypes(){
 }
 var rt;function refresh(){clearTimeout(rt);rt=setTimeout(async function(){
   if(demoMode){
-    A=demoAlerts.filter(function(x){return x.freshness>0.15});
+    var cutoff=Date.now()-24*3600000;
+    A=demoAlerts.filter(function(x){return x.freshness>0.15&&Date.parse(x.last_confirmed_at)>cutoff});
     draw();return;
   }
   var r=await sb.from('alerts_live').select('*').gt('freshness',0.15).order('created_at',{ascending:false}).limit(300);
@@ -444,7 +467,8 @@ function drawMap(){markers.forEach(function(m){m.remove()});markers=[];
 /* ---------- 5. screens ---------- */
 function drawList(){var L=$('list');L.innerHTML='';
   if(!A.length)L.innerHTML='<div class="al">All quiet. Find an address below to report something.</div>';
-  A.slice().sort(function(p,q){return p.freshness-q.freshness}).forEach(function(x){
+  // Sort freshest alerts first (descending) so active problems appear at the top.
+  A.slice().sort(function(p,q){return q.freshness-p.freshness}).forEach(function(x){
     var info=typeInfo(x.slug);
     var d=document.createElement('div');d.className='al'+(x.id===hid?' on':'');d.id='al'+x.id;
     d.innerHTML='<div style="display:flex;gap:8px;align-items:center"><span class="al-icon" style="background:'+info.c+';color:'+info.tc+'">'+iconSvg(info.icon)+'</span><b>'+esc(tn(x.slug))+'</b></div>'+
@@ -484,7 +508,13 @@ function drawScout(){
   var i=0;LV.forEach(function(l,j){if(ptsVal>=l[1])i=j});var nx=LV[i+1];
   var sn=$('scoutName');
   if(sn)sn.textContent=me?(meName||'Neighbour'):tr('Log in to see your scout card');
-  if(me)$('pts').textContent=(meName||'Neighbour')+' · '+ptsVal+' pts';
+  if(me){
+    var nm=meName||'Neighbour';
+    if($('ptsName'))$('ptsName').textContent=nm;
+    if($('ptsVal'))$('ptsVal').textContent=ptsVal+' pts';
+    $('pts').title=nm+' · '+ptsVal+' pts';
+    $('pts').setAttribute('aria-label',nm+', '+ptsVal+' points');
+  }
   $('lvl').textContent=tr(LV[i][0]);
   if(nx){$('lvlbar').style.width=Math.round((ptsVal-LV[i][1])/(nx[1]-LV[i][1])*100)+'%';$('lvlnext').textContent=(nx[1]-ptsVal)+' '+tr('more points to')+' '+tr(nx[0])}
   else{$('lvlbar').style.width='100%';$('lvlnext').textContent=tr('Top level reached. City Hero!')}
@@ -496,8 +526,37 @@ function drawScout(){
     {label:'Night Light Guardian',earned:false}
   ];
   $('badges').innerHTML=badges.map(function(b){return'<span class="badge'+(b.earned?' got':'')+'">'+esc(tr(b.label))+'</span>'}).join('')}
-function drawBoard(){var R=[['Block 3',140],['Block C',95],['Gali 4 area',60],[P.block,P.pts]].sort(function(a,b){return b[1]-a[1]}),mx=Math.max(R[0][1],1);
-  $('lb').innerHTML=R.map(function(r,i){return'<div><b>'+(i+1)+'. '+esc(r[0])+'</b> <span style="font-size:13px">'+r[1]+' pts</span><div class="bar"><div style="width:'+Math.round(r[1]/mx*100)+'%;background:'+(r[0]===P.block?'#F2A900':'#1D7FC4')+'"></div></div></div>'}).join('')}
+async function loadBoard(){
+  if(demoMode){drawBoard();return}
+  var r=await sb.rpc('get_block_leaderboard');
+  if(!r.error&&Array.isArray(r.data)){boardRows=r.data}
+  drawBoard();
+}
+function drawBoard(){
+  var myB=(P.block||'').trim().toLowerCase();
+  var rows;
+  if(demoMode){
+    rows=[{block_name:'Block 3',total_points:140,member_count:3},{block_name:'Block C',total_points:95,member_count:2},{block_name:'Gali 4 area',total_points:60,member_count:2}];
+    if(myB){
+      var found=rows.find(function(r){return r.block_name.toLowerCase()===myB});
+      if(found)found.total_points+=P.pts;
+      else rows.push({block_name:P.block.trim(),total_points:P.pts,member_count:2});
+    }
+    rows.sort(function(a,b){return b.total_points-a.total_points});
+  }else{
+    rows=boardRows||[];
+  }
+  if(!rows.length){
+    $('lb').innerHTML='<div style="font-size:13px;color:#52606D">'+esc(tr('No blocks with 2 or more members yet. Set your block above to join.'))+'</div>';
+    return;
+  }
+  var mx=Math.max(Number(rows[0].total_points)||1,1);
+  $('lb').innerHTML=rows.map(function(r,i){
+    var mine=myB&&r.block_name.toLowerCase()===myB;
+    var pts=Number(r.total_points)||0;
+    return '<div><b>'+(i+1)+'. '+esc(r.block_name)+'</b> <span style="font-size:13px">'+pts+' pts ('+Number(r.member_count||0)+')</span><div class="bar"><div style="width:'+Math.round(pts/mx*100)+'%;background:'+(mine?'#F2A900':'#1D7FC4')+'"></div></div></div>';
+  }).join('');
+}
 function draw(){drawMap();drawList();drawScout();drawBoard();applyText()}
 
 /* ---------- 6. actions ---------- */
@@ -530,7 +589,7 @@ async function act(a,k){
       if(k==='still_there'){if(!P.seen[a.id]){P.seen[a.id]=1;P.quest=Math.min(3,P.quest+1);saveP()}toast('Thanks for confirming!')}
       else toast('Noted. Two different people must say Fixed to close it.')}
   }catch(e){toast(tr(e.message||'Something went wrong'))}
-  loadProfile();refresh()}
+  await loadProfile();refresh()}
 // Geocode a road address with Nominatim (ONE request only when "Find on map" is clicked).
 $('findAddr').addEventListener('click',async function(){
   var q=$('addr').value.trim();
@@ -598,7 +657,7 @@ $('rep').addEventListener('click',async function(){
   if(demoMode){
     var now=new Date().toISOString();
     demoAlerts.unshift({id:'d'+Date.now(),slug:$('type').value,lat:sel.lat,lng:sel.lng,gali:g,address:addr||null,note:$('note').value.trim(),photo_path:null,created_at:now,last_confirmed_at:now,confirms:1,freshness:1.0,reporter_id:me,reporter_name:meName||null});
-    P.rep++;if($('type').value==='light')P.light++;P.block=g;saveP();saveDemo();
+    P.rep++;if($('type').value==='light')P.light++;saveP();saveDemo();
     clearSpot();$('addr').value='';$('addrResults').innerHTML='';$('addrResults').hidden=true;$('note').value='';$('photo').value='';$('spot').textContent='Find an address or use your location to place the pin.';
     toast('Demo: alert posted locally. Shukriya!');
     btn.disabled=false;loadProfile();refresh();return;
@@ -608,20 +667,42 @@ $('rep').addEventListener('click',async function(){
     if(f){var blob=await shrink(f);path=me+'/'+Date.now()+'.jpg';var u=await sb.storage.from('alert-photos').upload(path,blob,{contentType:'image/jpeg'});if(u.error)throw u.error}
     var r=await sb.rpc('report_alert',{p_slug:$('type').value,p_lng:sel.lng,p_lat:sel.lat,p_gali:g,p_note:$('note').value.trim(),p_photo:path,p_address:addr});
     if(r.error)throw r.error;
-    P.rep++;if($('type').value==='light')P.light++;P.block=g;saveP();
+    P.rep++;if($('type').value==='light')P.light++;saveP();
     clearSpot();$('addr').value='';$('addrResults').innerHTML='';$('addrResults').hidden=true;$('note').value='';$('photo').value='';$('spot').textContent='Find an address or use your location to place the pin.';
     toast('Alert posted. Shukriya!');
   }catch(e){toast(e.message||'Could not post the alert')}
-  btn.disabled=false;loadProfile();refresh()});
+  btn.disabled=false;await loadProfile();refresh()});
 async function water(ev){
   if(!requireLogin())return;
   if(demoMode){P.water++;P.pts++;saveP();toast('Demo: Paani logged. +1 pt');loadProfile();return}
   try{var p=await here(),r=await sb.rpc('report_water',{p_event:ev,p_lng:p.lng,p_lat:p.lat});if(r.error)throw r.error;P.water++;saveP();toast('Paani logged. +1 pt');
-    map.flyTo({center:[p.lng,p.lat]})}catch(e){toast(e.message||'Could not log water')}loadProfile();drawScout()}
+    map.flyTo({center:[p.lng,p.lat]})}catch(e){toast(e.message||'Could not log water')}await loadProfile()}
 
+// Save user's block name via set_my_block RPC (login required).
+if($('saveBlock'))$('saveBlock').addEventListener('click',async function(){
+  if(!requireLogin())return;
+  var raw=($('myBlock')?$('myBlock').value:'').trim().replace(/\s+/g,' ');
+  if(raw&&(raw.length<3||raw.length>30)){toast('Block name must be 3 to 30 characters');return}
+  if(raw&&!/^[A-Za-z0-9 -]+$/.test(raw)){toast('Use only letters, numbers, spaces and hyphens');return}
+  if(demoMode){
+    P.block=raw;saveP();drawBoard();
+    toast(raw?'Demo: block saved ('+raw+')':'Demo: block cleared');return;
+  }
+  var btn=$('saveBlock');btn.disabled=true;
+  try{
+    var r=await sb.rpc('set_my_block',{p_name:raw});
+    if(r.error)throw r.error;
+    P.block=r.data||'';if($('myBlock'))$('myBlock').value=P.block;saveP();
+    await loadBoard();
+    toast(P.block?'Block saved: '+P.block:'Block cleared');
+  }catch(e){toast(e.message||'Could not save block')}
+  btn.disabled=false;
+});
 // Login / Sign up modal & Dashboard modal events
+$('pts').onclick=openDashboard;
 $('dashBtn').onclick=openDashboard;
 if($('dashClose'))$('dashClose').onclick=closeDashboard;
+if($('dashLogout'))$('dashLogout').onclick=function(){closeDashboard();if($('logoutBtn'))$('logoutBtn').click()};
 if($('dashDlg')){$('dashDlg').addEventListener('click',function(e){if(e.target===$('dashDlg'))closeDashboard()});$('dashDlg').addEventListener('cancel',function(e){e.preventDefault();closeDashboard()})}
 $('loginBtn').onclick=function(){openAuth('login')};
 $('authClose').onclick=closeAuth;
@@ -775,7 +856,10 @@ var X = { // English text on the page : [Roman Urdu, Urdu]. Add more lines here 
  'New Neighbour':['Naya Parosi','نیا پڑوسی'],'Gali Guide':['Gali Guide','گلی گائیڈ'],'Block Captain':['Block Captain','بلاک کیپٹن'],'City Hero':['City Hero','سٹی ہیرو'],
  'Loading your dashboard...':['Dashboard load ho raha hai...','ڈیش بورڈ لوڈ ہو رہا ہے...'],
  'Could not load your dashboard. Please try again.':['Dashboard load nahi ho saka. Dobara koshish karein.','ڈیش بورڈ لوڈ نہیں ہو سکا۔ دوبارہ کوشش کریں۔'],
- 'You cannot confirm your own alert':['Aap apne hi alert ki tasdeeq nahi kar sakte','آپ اپنے ہی الرٹ کی تصدیق نہیں کر سکتے']};
+ 'You cannot confirm your own alert':['Aap apne hi alert ki tasdeeq nahi kar sakte','آپ اپنے ہی الرٹ کی تصدیق نہیں کر سکتے'],
+ 'Your block (3 to 30 chars)':['Aap ka block (3 se 30 haroof)','آپ کا بلاک (3 سے 30 حروف)'],
+ 'Save block':['Block save karein','بلاک محفوظ کریں'],
+ 'No blocks with 2 or more members yet. Set your block above to join.':['Abhi kisi block mein 2 ya zyada log nahi. Shamil honay ke liye apna block darj karein.','ابھی کسی بلاک میں 2 یا زیادہ افراد نہیں۔ شامل ہونے کے لیے اپنا بلاک درج کریں۔']};
 var PH = {'e.g. Lane 4, Block C':['masalan Gali 4, Block C','مثلاً گلی 4، بلاک سی'],'Roman Urdu is fine':['Roman Urdu theek hai','رومن اردو ٹھیک ہے']};
 function tn(s){return (lang==='ro'&&TL[s])?TL[s][0]:(lang==='ur'&&TL[s])?TL[s][1]:typeInfo(s).n}
 var pickedIcon = 'generic';
@@ -932,7 +1016,7 @@ function fillOptions(){
   var btn=$('complaintTypeBtn'),menu=$('complaintTypeMenu');
   if(!btn||!menu)return;
   var info=typeInfo(v);
-  btn.innerHTML='<span class="al-icon" style="background:'+info.c+';color:'+info.tc+'">'+iconSvg(info.icon)+'</span><span>'+esc(tn(v))+'</span><span class="type-caret">⌄</span>';
+  btn.innerHTML='<span class="al-icon" style="background:'+info.c+';color:'+info.tc+'">'+iconSvg(info.icon)+'</span><span>'+esc(tn(v))+'</span><span class="type-caret" aria-hidden="true">v</span>';
   menu.innerHTML='';
   orderedTypeSlugs().forEach(function(slug){
     var item=typeInfo(slug),li=document.createElement('li'),opt=document.createElement('button');
@@ -990,11 +1074,11 @@ function setupViewsAndNavigation(){
     '<div class="roadmap-heading"><p class="eyebrow">Neighbour action road</p><h2>How a gali problem gets fixed</h2></div>'+
     '<ol class="roadmap" aria-label="How KHI Alert works">'+
     '<svg class="road-svg" viewBox="0 0 1000 230" preserveAspectRatio="none" aria-hidden="true"><path class="road-base" d="M70 170 C170 55 270 55 360 145 S560 210 640 105 S820 35 930 145 C955 145 975 145 990 145"/><path class="road-dashes" d="M70 170 C170 55 270 55 360 145 S560 210 640 105 S820 35 930 145 C955 145 975 145 990 145"/></svg>'+
-    '<li class="road-stop stop-1"><span class="stop-num">1</span><span class="stop-icon">⌖</span><b>Check the map</b><small>See what neighbours reported.</small></li>'+
-    '<li class="road-stop stop-2"><span class="stop-num">2</span><span class="stop-icon">◉</span><b>Log in (free)</b><small>Make a free account.</small></li>'+
-    '<li class="road-stop stop-3"><span class="stop-num">3</span><span class="stop-icon">✦</span><b>Report a problem</b><small>Add the spot and details.</small></li>'+
-    '<li class="road-stop stop-4"><span class="stop-num">4</span><span class="stop-icon">✓</span><b>Neighbours confirm</b><small>Local checks keep alerts fresh.</small></li>'+
-    '<li class="road-stop stop-5"><span class="stop-num">5</span><span class="stop-icon">✓</span><b>Mark it fixed</b><small>Close the loop for the gali.</small></li>'+
+    '<li class="road-stop stop-1"><span class="stop-num">1</span><span class="stop-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s6-7 6-12a6 6 0 1 0-12 0c0 5 6 12 6 12z"/><circle cx="12" cy="9" r="2"/></svg></span><b>Check the map</b><small>See what neighbours reported.</small></li>'+
+    '<li class="road-stop stop-2"><span class="stop-num">2</span><span class="stop-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 4-6 8-6s8 2 8 6"/></svg></span><b>Log in (free)</b><small>Make a free account.</small></li>'+
+    '<li class="road-stop stop-3"><span class="stop-num">3</span><span class="stop-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg></span><b>Report a problem</b><small>Add the spot and details.</small></li>'+
+    '<li class="road-stop stop-4"><span class="stop-num">4</span><span class="stop-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 13l4 4L19 7"/></svg></span><b>Neighbours confirm</b><small>Local checks keep alerts fresh.</small></li>'+
+    '<li class="road-stop stop-5"><span class="stop-num">5</span><span class="stop-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-5"/></svg></span><b>Mark it fixed</b><small>Close the loop for the gali.</small></li>'+
     '</ol>';
   var safety=document.createElement('div');safety.className='safety-banner';safety.innerHTML='<span class="safety-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3L2.5 20h19L12 3z"/><path d="M12 9v5M12 18h.01"/></svg></span><div class="safety-viewport"><div class="safety-track"><span>KHI Alert is not an emergency or government service. For live wires or danger, stay away and contact the relevant authority.</span><span aria-hidden="true">KHI Alert is not an emergency or government service. For live wires or danger, stay away and contact the relevant authority.</span></div></div>';
   home.appendChild(safety);home.appendChild(guidance);
@@ -1087,7 +1171,7 @@ function setupViewsAndNavigation(){
   }
   function closeDropdowns(){document.querySelectorAll('.nav-dropdown.open').forEach(function(w){w.classList.remove('open');var b=w.querySelector('.nav-drop-button');if(b)b.setAttribute('aria-expanded','false')})}
   document.addEventListener('click',closeDropdowns);
-  document.addEventListener('keydown',function(e){if(e.key==='Escape')closeDropdowns()});
+  document.addEventListener('keydown',function(e){if(e.key==='Escape'){var wasLang=langs.contains(document.activeElement);closeDropdowns();if(wasLang)langButton.focus()}});
   var menu=document.createElement('button');
   menu.type='button';menu.id='menuButton';menu.className='menu-button';menu.setAttribute('aria-expanded','false');menu.textContent='Menu';
   header.insertBefore(menu,header.querySelector('nav'));
@@ -1195,8 +1279,8 @@ if(demoMode){
   loadProfile();refresh();drawWaterGuess();
 }else{
   setMode('live','Live: alerts from every neighbour appear instantly');
-  // Browsing is open to everyone — load types, alerts and water guess before checking auth.
-  loadTypes().then(function(){refresh();drawWaterGuess()});
+  // Browsing is open to everyone — load types, alerts, leaderboard and water guess before checking auth.
+  loadTypes().then(function(){refresh();drawWaterGuess();loadBoard()});
   sb.channel('khi-live').on('postgres_changes',{event:'*',schema:'public',table:'alerts'},refresh).subscribe();
   setInterval(refresh,60000);
   // Restore any logged-in session and keep header updated on login / logout.

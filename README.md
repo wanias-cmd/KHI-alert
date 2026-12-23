@@ -57,10 +57,10 @@ HTML, CSS, JavaScript, MapLibre GL, Supabase (Postgres, Auth, Realtime, Storage,
 
 ## Known limitations
 
-- The block leaderboard compares you with sample blocks, not real data (and the Salam form saves locally only)
-- Photo metadata is removed in the browser only, so a direct API upload could skip that step
-- Storage size and file type limits are set in the Supabase dashboard, not in SQL
-- Only the second user who marks an alert "Fixed" receives +1 point
+- The `Send salam` contact form saves messages locally only (demo mode / browser storage)
+- Photo EXIF metadata is stripped in the browser only; server-side stripping would need an Edge Function
+- Only the second user who marks an alert "Fixed" receives +1 point (intended behavior)
+- Blocks appear on the leaderboard only once at least 2 members join the same block
 - Address search uses the free public Nominatim service: one request per button press, no search-as-you-type. Map data is from OpenStreetMap contributors
 
 See `KNOWN_ISSUES.md` for details.
