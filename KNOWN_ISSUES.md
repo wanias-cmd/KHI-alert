@@ -15,8 +15,8 @@ Issues spotted during project audits, with resolved items marked.
    Only the 2nd distinct user who votes `'fixed'` receives +1 point; this prevents two users from farming points on the first tap and rewards the neighbour who verifies and closes the resolved alert.
 
 ## App-Only State & Minor Bugs
-6. **~~Block leaderboard~~ (Fixed 2026-12-23) and Salam form**
-   Block leaderboard now reads real aggregated block points from the database (`get_block_leaderboard`, minimum 2 members per block, `set_my_block` to join). Only the `Send salam` contact form stays in `localStorage`.
+6. **~~Block leaderboard~~ (Fixed 2026-12-23) and ~~Contact form~~ (Fixed 2026-12-23)**
+   Block leaderboard reads real aggregated block points from the database (`get_block_leaderboard`). Contact form sends messages to `public.contact_messages` via `send_contact_message()` (readable in the Supabase Table Editor).
 7. **~~Alert list sort order~~ (Fixed 2026-12-23)**
    `drawList()` now sorts by `freshness` descending (freshest alerts first).
 8. **~~`README.md` limits are outdated~~ (Fixed 2026-12-22)**

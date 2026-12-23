@@ -57,7 +57,7 @@ HTML, CSS, JavaScript, MapLibre GL, Supabase (Postgres, Auth, Realtime, Storage,
 
 ## Known limitations
 
-- The `Send salam` contact form saves messages locally only (demo mode / browser storage)
+- Contact messages go to the team's database table (`contact_messages`) and are read in the Supabase Table Editor
 - Photo EXIF metadata is stripped in the browser only; server-side stripping would need an Edge Function
 - Only the second user who marks an alert "Fixed" receives +1 point (intended behavior)
 - Blocks appear on the leaderboard only once at least 2 members join the same block

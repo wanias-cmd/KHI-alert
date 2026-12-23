@@ -75,6 +75,16 @@ create table if not exists public.app_settings (
   value numeric not null
 );
 
+create table if not exists public.contact_messages (
+  id uuid primary key default gen_random_uuid(),
+  sender_id uuid references auth.users(id) on delete set null,
+  sender_name text,
+  message text not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists contact_messages_sender_created_idx
+  on public.contact_messages (sender_id, created_at desc);
+
 insert into public.app_settings (key, value)
 values ('confirm_radius_m', 100)  -- raise it for demos from home
 on conflict (key) do nothing;
@@ -468,6 +478,54 @@ language sql stable security definer set search_path = public as $$
   limit 10
 $$;
 
+-- 5j. Send a contact message to the app team (authenticated only)
+create or replace function public.send_contact_message(p_message text)
+returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  v_uid uuid := auth.uid();
+  v_name text;
+  v_msg text;
+begin
+  if v_uid is null then
+    raise exception 'Please log in first';
+  end if;
+
+  v_msg := btrim(regexp_replace(coalesce(p_message, ''), '\s+', ' ', 'g'));
+
+  if v_msg ~ E'[\\x00-\\x1F\\x7F]' then
+    raise exception 'Message contains invalid characters';
+  end if;
+
+  if char_length(v_msg) < 2 or char_length(v_msg) > 500 then
+    raise exception 'Message must be 2 to 500 characters';
+  end if;
+
+  if (select count(*) from public.contact_messages
+      where sender_id = v_uid and created_at > now() - interval '24 hours') >= 3 then
+    raise exception 'Daily message limit reached (max 3 per 24 hours)';
+  end if;
+
+  if exists (select 1 from public.contact_messages
+             where sender_id = v_uid
+               and message = v_msg
+               and created_at > now() - interval '1 hour') then
+    raise exception 'You already sent that message recently';
+  end if;
+
+  select coalesce(nullif(btrim(p.display_name), ''), 'Neighbour')
+  into v_name
+  from public.profiles p
+  where p.id = v_uid;
+
+  if v_name is null then
+    v_name := 'Neighbour';
+  end if;
+
+  insert into public.contact_messages (sender_id, sender_name, message)
+  values (v_uid, v_name, v_msg);
+end $$;
+
 -- =====================================================================
 -- 6. ALERTS_LIVE VIEW (last, depends on tables & alert_types columns)
 -- =====================================================================
@@ -495,6 +553,7 @@ alter table public.votes enable row level security;
 alter table public.flags enable row level security;
 alter table public.water_events enable row level security;
 alter table public.app_settings enable row level security;
+alter table public.contact_messages enable row level security;
 
 drop policy if exists "read types" on public.alert_types;
 create policy "read types" on public.alert_types for select using (true);
@@ -514,7 +573,8 @@ revoke execute on function
   public.report_water(text, float8, float8),
   public.add_alert_type(text, text),
   public.get_my_stats(),
-  public.set_my_block(text)
+  public.set_my_block(text),
+  public.send_contact_message(text)
 from public, anon;
 
 grant execute on function
@@ -524,7 +584,8 @@ grant execute on function
   public.report_water(text, float8, float8),
   public.add_alert_type(text, text),
   public.get_my_stats(),
-  public.set_my_block(text)
+  public.set_my_block(text),
+  public.send_contact_message(text)
 to authenticated;
 
 grant execute on function

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Pin mark only (no text), matching the truck-art quarters of logo.png -->
+  <defs>
+    <clipPath id="pin">
+      <path d="M32 3C16.5 3 4 15.5 4 31c0 17.5 28 30 28 30s28-12.5 28-30C60 15.5 47.5 3 32 3z"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#pin)">
+    <rect width="64" height="64" fill="#FFFFFF"/>
+    <!-- Top cap (blue) -->
+    <polygon points="32,2 49,13 32,24 15,13" fill="#1D7FC4"/>
+    <!-- Upper-left (green) -->
+    <polygon points="2,14 13,14 30,25 14,37 2,37" fill="#2E8B57"/>
+    <!-- Upper-right (dark teal) -->
+    <polygon points="62,14 51,14 34,25 50,37 62,37" fill="#0F5C63"/>
+    <!-- Center-bottom point (gold) -->
+    <polygon points="32,27 48,38 48,50 32,62 16,50 16,38" fill="#F2A900"/>
+    <!-- Lower-left wing (red) -->
+    <polygon points="2,39 14,39 14,50 2,50" fill="#D64545"/>
+    <!-- Lower-right wing (charcoal) -->
+    <polygon points="50,39 62,39 62,50 50,50" fill="#1F2933"/>
+  </g>
+</svg>

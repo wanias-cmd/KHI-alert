@@ -4,7 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="claude:search" content="KHI Alert is a playful Karachi neighbourhood alert map with truck-art colours. Residents pin gutters, power cuts and road problems, log water timings, confirm alerts that fade, earn Mohalla Scout points and generate complaint files.">
-<title>KHI Alert Home</title>
+<title>KHI Alert</title>
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;700;800;900&display=swap" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@900&display=swap" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@900&display=swap" rel="stylesheet">
@@ -116,11 +119,11 @@
 </div>
 </section>
 <section id="contactSection" class="contact-section">
-  <div class="contact-copy"><h2>Khadda dekha? Humein batao.</h2><p>Partner with us, volunteer as a Mohalla Scout, or just say salam.</p><p><b>Email:</b> hello@khialert.example<br><b>Karachi, Pakistan</b></p></div>
+  <div class="contact-copy"><h2>Khadda dekha? Humein batao.</h2><p>Partner with us, volunteer as a Mohalla Scout, or just say salam.</p><p><b>Karachi, Pakistan</b></p></div>
   <form id="contactForm" class="contact-form">
-    <label for="cn">Name<input id="cn" name="name" type="text" required></label>
-    <label for="ce">Email<input id="ce" name="email" type="email" required></label>
-    <label for="cm">Message<textarea id="cm" name="message" rows="5" required></textarea></label>
+    <div id="contactAs" class="contact-as">Log in to send a message</div>
+    <label for="cm">Message<textarea id="cm" name="message" rows="5" maxlength="500" required></textarea></label>
+    <span id="cmCount" class="contact-count" aria-live="polite">0/500</span>
     <button class="liquid liquid-gold" id="sendsalam" type="submit"><span class="label">Send salam</span></button>
   </form>
 </section>

@@ -59,7 +59,8 @@ var urlProblem = '';
 var sb = (cfg.url && cfg.key && window.supabase) ? supabase.createClient(cfg.url, cfg.key) : null;
 var demoMode = !sb;
 var me = null, meName = '', authTab = 'login', A = [], sel = null, hid = null, markers = [], spotMk = null, boardRows = [];
-var P = ls('player', {pts:0,quest:0,seen:{},rep:0,light:0,water:0,block:'',msgs:[]});
+var P = ls('player', {pts:0,quest:0,seen:{},rep:0,light:0,water:0,block:''});
+if(P&&'msgs' in P){delete P.msgs;saveP()}
 // Cached copy of get_my_stats(); database is always the source of truth.
 var myStats = ls('stats', null);
 
@@ -139,8 +140,10 @@ function drawAuth(){
     if(dashB){dashB.style.background='#1E7FC4';dashB.style.color='#FFFFFF'}
     if(outB){outB.style.background='#D64545';outB.style.color='#FFFFFF'}
     pts.hidden=false; outB.hidden=false; dashB.hidden=false; inB.hidden=true;
+    if($('contactAs'))$('contactAs').textContent=tr('Sending as')+' '+nm;
   }else{
     pts.hidden=true; outB.hidden=true; dashB.hidden=true; inB.hidden=false;
+    if($('contactAs'))$('contactAs').textContent=tr('Log in to send a message');
   }
 }
 function setAuthTab(tab){
@@ -514,6 +517,9 @@ function drawScout(){
     if($('ptsVal'))$('ptsVal').textContent=ptsVal+' pts';
     $('pts').title=nm+' · '+ptsVal+' pts';
     $('pts').setAttribute('aria-label',nm+', '+ptsVal+' points');
+    if($('contactAs'))$('contactAs').textContent=tr('Sending as')+' '+nm;
+  }else if($('contactAs')){
+    $('contactAs').textContent=tr('Log in to send a message');
   }
   $('lvl').textContent=tr(LV[i][0]);
   if(nx){$('lvlbar').style.width=Math.round((ptsVal-LV[i][1])/(nx[1]-LV[i][1])*100)+'%';$('lvlnext').textContent=(nx[1]-ptsVal)+' '+tr('more points to')+' '+tr(nx[0])}
@@ -814,13 +820,32 @@ $('pr').onclick=function(){
   });
   doc.save((T[slug].n.replace(/[^A-Za-z0-9]+/g,'-').replace(/^-|-$|-/g,'')||'complaint')+'-'+date+'.pdf');
 };
-$('contactForm').addEventListener('submit',function(e){
+function updateCmCount(){
+  if($('cm')&&$('cmCount'))$('cmCount').textContent=$('cm').value.length+'/500';
+}
+if($('cm'))$('cm').addEventListener('input',updateCmCount);
+$('contactForm').addEventListener('submit',async function(e){
   e.preventDefault();
-  var form=e.currentTarget,n=$('cn').value.trim(),email=$('ce').value.trim(),m=$('cm').value.trim();
-  if(!form.checkValidity()){form.reportValidity();return}
-  P.msgs.push({n:n,e:email,m:m,t:Date.now()});saveP();
-  $('cn').value='';$('ce').value='';$('cm').value='';
-  toast(tr('Saved locally. No delivery service is configured.'));
+  if(!requireLogin())return;
+  var raw=$('cm').value;
+  var msg=raw.replace(/\s+/g,' ').trim();
+  if(/[\x00-\x1F\x7F]/.test(msg)){toast(tr('Message contains invalid characters'));return}
+  if(msg.length<2||msg.length>500){toast(tr('Message must be 2 to 500 characters'));return}
+  var btn=$('sendsalam');btn.disabled=true;
+  if(demoMode){
+    $('cm').value='';updateCmCount();
+    btn.disabled=false;
+    toast(tr('Message sent. Thank you.'));return;
+  }
+  try{
+    var r=await sb.rpc('send_contact_message',{p_message:raw});
+    if(r.error)throw r.error;
+    $('cm').value='';updateCmCount();
+    toast(tr('Message sent. Thank you.'));
+  }catch(err){
+    toast(tr(err.message||'Could not send message. Please try again.'));
+  }
+  btn.disabled=false;
 });
 
 /* ---------- 7. start ---------- */
@@ -859,7 +884,15 @@ var X = { // English text on the page : [Roman Urdu, Urdu]. Add more lines here 
  'You cannot confirm your own alert':['Aap apne hi alert ki tasdeeq nahi kar sakte','آپ اپنے ہی الرٹ کی تصدیق نہیں کر سکتے'],
  'Your block (3 to 30 chars)':['Aap ka block (3 se 30 haroof)','آپ کا بلاک (3 سے 30 حروف)'],
  'Save block':['Block save karein','بلاک محفوظ کریں'],
- 'No blocks with 2 or more members yet. Set your block above to join.':['Abhi kisi block mein 2 ya zyada log nahi. Shamil honay ke liye apna block darj karein.','ابھی کسی بلاک میں 2 یا زیادہ افراد نہیں۔ شامل ہونے کے لیے اپنا بلاک درج کریں۔']};
+ 'No blocks with 2 or more members yet. Set your block above to join.':['Abhi kisi block mein 2 ya zyada log nahi. Shamil honay ke liye apna block darj karein.','ابھی کسی بلاک میں 2 یا زیادہ افراد نہیں۔ شامل ہونے کے لیے اپنا بلاک درج کریں۔'],
+ 'Sending as':['Bhejne wala:','بھیجنے والا:'],
+ 'Log in to send a message':['Paigham bhejne ke liye log in karein','پیغام بھیجنے کے لیے لاگ ان کریں'],
+ 'Message sent. Thank you.':['Paigham bhej diya gaya. Shukriya.','پیغام بھیج دیا گیا۔ شکریہ۔'],
+ 'Message must be 2 to 500 characters':['Paigham 2 se 500 haroof ka hona chahiye','پیغام 2 سے 500 حروف کا ہونا چاہیے'],
+ 'Message contains invalid characters':['Paigham mein ghalat characters hain','پیغام میں غلط حروف ہیں'],
+ 'Daily message limit reached (max 3 per 24 hours)':['Aaj ke paighamat ki hadd poori ho gayi (24 ghante mein 3)','آج کے پیغامات کی حد پوری ہو گئی (24 گھنٹوں میں 3)'],
+ 'You already sent that message recently':['Aap yehi paigham abhi bhej chuke hain','آپ یہی پیغام ابھی بھیج چکے ہیں'],
+ 'Could not send message. Please try again.':['Paigham nahi bheja ja saka. Dobara koshish karein.','پیغام نہیں بھیجا جا سکا۔ دوبارہ کوشش کریں۔']};
 var PH = {'e.g. Lane 4, Block C':['masalan Gali 4, Block C','مثلاً گلی 4، بلاک سی'],'Roman Urdu is fine':['Roman Urdu theek hai','رومن اردو ٹھیک ہے']};
 function tn(s){return (lang==='ro'&&TL[s])?TL[s][0]:(lang==='ur'&&TL[s])?TL[s][1]:typeInfo(s).n}
 var pickedIcon = 'generic';
