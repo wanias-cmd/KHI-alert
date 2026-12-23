@@ -59,3 +59,13 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 grant execute on function public.get_block_leaderboard() to anon, authenticated;
+
+-- 5. Read the current user's own block name (authenticated only).
+create or replace function public.get_my_block()
+returns text
+language sql stable security definer set search_path = public as $$
+  select block_name from public.profiles where id = auth.uid();
+$$;
+
+revoke execute on function public.get_my_block() from public, anon;
+grant execute on function public.get_my_block() to authenticated;

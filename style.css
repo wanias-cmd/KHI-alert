@@ -323,3 +323,7 @@ body.ur{font-family:'Noto Naskh Arabic',Nunito,sans-serif}
 .block-form{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-top:4px}
 .block-form label{flex:1 1 160px;min-width:0}
 .block-form .sb{min-height:44px}
+.lb-row{min-width:0}
+.lb-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;min-width:0}
+.lb-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lb-meta{flex-shrink:0;font-size:13px;white-space:nowrap}

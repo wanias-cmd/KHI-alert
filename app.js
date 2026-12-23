@@ -193,20 +193,26 @@ async function loadProfile(user){
       metaName=uRes.data.user.user_metadata.name||'';
     }
   }
-  var r=await sb.from('profiles').select('display_name,points,block_name').eq('id',me).maybeSingle();
+  var [r, bRes] = await Promise.all([
+    sb.from('profiles').select('display_name,points').eq('id',me).maybeSingle(),
+    sb.rpc('get_my_block')
+  ]);
   if(r.error){
     console.error('Could not load profile:', r.error);
   }
   if(r.data){
     meName=r.data.display_name||metaName||'Neighbour';
     P.pts=r.data.points||0;
-    P.block=r.data.block_name||'';
     if(myStats)myStats.points=P.pts;
-    if($('myBlock'))$('myBlock').value=P.block;
     saveP();
   }else{
     // No profiles row yet (e.g. trigger missing or different project): show name from auth metadata.
     meName=metaName||'Neighbour';
+  }
+  if(!bRes.error){
+    P.block=bRes.data||'';
+    if($('myBlock'))$('myBlock').value=P.block;
+    saveP();
   }
   drawAuth();drawScout();loadBoard();
   await loadMyStats(true);
@@ -532,10 +538,19 @@ function drawScout(){
     {label:'Night Light Guardian',earned:false}
   ];
   $('badges').innerHTML=badges.map(function(b){return'<span class="badge'+(b.earned?' got':'')+'">'+esc(tr(b.label))+'</span>'}).join('')}
+var boardState = 'idle'; // 'idle' | 'loading' | 'error'
 async function loadBoard(){
-  if(demoMode){drawBoard();return}
+  if(demoMode){boardState='idle';drawBoard();return}
+  boardState='loading';
+  if(!boardRows.length)drawBoard();
   var r=await sb.rpc('get_block_leaderboard');
-  if(!r.error&&Array.isArray(r.data)){boardRows=r.data}
+  if(r.error){
+    console.error('Could not load leaderboard:',r.error);
+    boardState='error';
+    drawBoard();return;
+  }
+  boardState='idle';
+  boardRows=Array.isArray(r.data)?r.data:[];
   drawBoard();
 }
 function drawBoard(){
@@ -550,17 +565,26 @@ function drawBoard(){
     }
     rows.sort(function(a,b){return b.total_points-a.total_points});
   }else{
+    if(boardState==='loading'&&!boardRows.length){
+      $('lb').innerHTML='<div style="font-size:13px;color:#52606D">'+esc(tr('Loading leaderboard...'))+'</div>';
+      return;
+    }
+    if(boardState==='error'&&!boardRows.length){
+      $('lb').innerHTML='<div style="font-size:13px;color:#D64545;font-weight:700">'+esc(tr('Could not load leaderboard. Please try again.'))+'</div>';
+      return;
+    }
     rows=boardRows||[];
   }
   if(!rows.length){
-    $('lb').innerHTML='<div style="font-size:13px;color:#52606D">'+esc(tr('No blocks with 2 or more members yet. Set your block above to join.'))+'</div>';
+    $('lb').innerHTML='<div style="font-size:13px;color:#52606D">'+esc(tr('No block has 2 members yet. Ask a neighbour to join your block.'))+'</div>';
     return;
   }
   var mx=Math.max(Number(rows[0].total_points)||1,1);
   $('lb').innerHTML=rows.map(function(r,i){
     var mine=myB&&r.block_name.toLowerCase()===myB;
     var pts=Number(r.total_points)||0;
-    return '<div><b>'+(i+1)+'. '+esc(r.block_name)+'</b> <span style="font-size:13px">'+pts+' pts ('+Number(r.member_count||0)+')</span><div class="bar"><div style="width:'+Math.round(pts/mx*100)+'%;background:'+(mine?'#F2A900':'#1D7FC4')+'"></div></div></div>';
+    var mc=Number(r.member_count||0);
+    return '<div class="lb-row"><div class="lb-head"><b class="lb-name" title="'+esc(r.block_name)+'">'+(i+1)+'. '+esc(r.block_name)+'</b><span class="lb-meta">'+pts+' pts · '+mc+' '+esc(tr(mc===1?'member':'members'))+'</span></div><div class="bar"><div style="width:'+Math.round(pts/mx*100)+'%;background:'+(mine?'#F2A900':'#1D7FC4')+'"></div></div></div>';
   }).join('');
 }
 function draw(){drawMap();drawList();drawScout();drawBoard();applyText()}
@@ -884,7 +908,11 @@ var X = { // English text on the page : [Roman Urdu, Urdu]. Add more lines here 
  'You cannot confirm your own alert':['Aap apne hi alert ki tasdeeq nahi kar sakte','آپ اپنے ہی الرٹ کی تصدیق نہیں کر سکتے'],
  'Your block (3 to 30 chars)':['Aap ka block (3 se 30 haroof)','آپ کا بلاک (3 سے 30 حروف)'],
  'Save block':['Block save karein','بلاک محفوظ کریں'],
- 'No blocks with 2 or more members yet. Set your block above to join.':['Abhi kisi block mein 2 ya zyada log nahi. Shamil honay ke liye apna block darj karein.','ابھی کسی بلاک میں 2 یا زیادہ افراد نہیں۔ شامل ہونے کے لیے اپنا بلاک درج کریں۔'],
+ 'No block has 2 members yet. Ask a neighbour to join your block.':['Abhi kisi block mein 2 log nahi. Apne parosi ko apna block join karne ko kahein.','ابھی کسی بلاک میں 2 افراد نہیں۔ اپنے پڑوسی کو اپنا بلاک جوائن کرنے کو کہیں۔'],
+ 'Loading leaderboard...':['Leaderboard load ho raha hai...','لیڈر بورڈ لوڈ ہو رہا ہے...'],
+ 'Could not load leaderboard. Please try again.':['Leaderboard load nahi ho saka. Dobara koshish karein.','لیڈر بورڈ لوڈ نہیں ہو سکا۔ دوبارہ کوشش کریں۔'],
+ 'member':['fard','فرد'],
+ 'members':['afraad','افراد'],
  'Sending as':['Bhejne wala:','بھیجنے والا:'],
  'Log in to send a message':['Paigham bhejne ke liye log in karein','پیغام بھیجنے کے لیے لاگ ان کریں'],
  'Message sent. Thank you.':['Paigham bhej diya gaya. Shukriya.','پیغام بھیج دیا گیا۔ شکریہ۔'],
@@ -1315,7 +1343,7 @@ if(demoMode){
   // Browsing is open to everyone — load types, alerts, leaderboard and water guess before checking auth.
   loadTypes().then(function(){refresh();drawWaterGuess();loadBoard()});
   sb.channel('khi-live').on('postgres_changes',{event:'*',schema:'public',table:'alerts'},refresh).subscribe();
-  setInterval(refresh,60000);
+  setInterval(function(){refresh();loadBoard()},60000);
   // Restore any logged-in session and keep header updated on login / logout.
   sb.auth.getSession().then(function(res){
     var s=res.data&&res.data.session;

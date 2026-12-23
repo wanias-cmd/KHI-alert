@@ -478,6 +478,13 @@ language sql stable security definer set search_path = public as $$
   limit 10
 $$;
 
+-- 5j. Read the current user's own block name (authenticated only)
+create or replace function public.get_my_block()
+returns text
+language sql stable security definer set search_path = public as $$
+  select block_name from public.profiles where id = auth.uid();
+$$;
+
 -- 5j. Send a contact message to the app team (authenticated only)
 create or replace function public.send_contact_message(p_message text)
 returns void
@@ -574,6 +581,7 @@ revoke execute on function
   public.add_alert_type(text, text),
   public.get_my_stats(),
   public.set_my_block(text),
+  public.get_my_block(),
   public.send_contact_message(text)
 from public, anon;
 
@@ -585,6 +593,7 @@ grant execute on function
   public.add_alert_type(text, text),
   public.get_my_stats(),
   public.set_my_block(text),
+  public.get_my_block(),
   public.send_contact_message(text)
 to authenticated;
 
