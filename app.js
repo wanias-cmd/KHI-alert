@@ -15,7 +15,7 @@ var ICONS = {
   block:'<circle cx="12" cy="12" r="9"/><path d="M7 12h10"/>',
   generic:'<circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/>'
 };
-var ICON_KEYS = ['flood','gutter','manhole','garbage','road','power','light','wire','block'];
+var ICON_KEYS = ['generic','flood','gutter','manhole','garbage','road','power','light','wire','block'];
 var BUILTIN_ORDER = ['flood','gutter','manhole','garbage','road','power','light','wire','block'];
 // Fixed neutral color pair for all user-added custom types (no color columns in DB).
 var CUSTOM_COLOR = '#52606D', CUSTOM_ICON_COLOR = '#fff';
@@ -116,6 +116,9 @@ function drawAuth(){
   var pts=$('pts'), inB=$('loginBtn'), outB=$('logoutBtn'), dashB=$('dashBtn');
   if(me){
     pts.textContent=(meName||'Neighbour')+' · '+P.pts+' pts';
+    pts.style.background='#F2A900';pts.style.color='#1F2933';pts.style.padding='8px 12px';pts.style.borderRadius='999px';
+    if(dashB){dashB.style.background='#1E7FC4';dashB.style.color='#FFFFFF'}
+    if(outB){outB.style.background='#D64545';outB.style.color='#FFFFFF'}
     pts.hidden=false; outB.hidden=false; dashB.hidden=false; inB.hidden=true;
   }else{
     pts.hidden=true; outB.hidden=true; dashB.hidden=true; inB.hidden=false;
@@ -186,7 +189,8 @@ async function loadProfile(user){
 // Translate helper for JS-rendered strings.
 function tr(s){
   if(lang==='en')return s;
-  return X[s]?X[s][lang==='ro'?0:1]:s;
+  var dict=(window.I18N&&window.I18N.X)||{};var source=dict[s]||X[s];
+  return source?source[lang==='ro'?0:1]:s;
 }
 function buildDemoStats(){
   var myReports=demoAlerts.filter(function(x){return x.reporter_id===me});
@@ -268,14 +272,15 @@ function renderDashboard(st){
 async function loadMyStats(silent){
   if(!me)return;
   var dlg=$('dashDlg'), status=$('dashStatus'), body=$('dashBody');
-  if(!silent&&dlg.open){
+  var pageOpen=location.hash==='#dashboard';
+  if(!silent&&(dlg&&dlg.open||pageOpen)){
     status.textContent=tr('Loading your dashboard...');
     status.className='dash-status'; status.hidden=false; body.hidden=true;
   }
   if(demoMode){
     myStats=buildDemoStats();
     try{localStorage.setItem('khi.stats',JSON.stringify(myStats))}catch(e){}
-    if(dlg.open){status.hidden=true;body.hidden=false;renderDashboard(myStats)}
+    if(dlg&&dlg.open||pageOpen){status.hidden=true;body.hidden=false;renderDashboard(myStats);buildDashboardHQ()}
     drawScout();return;
   }
   try{
@@ -290,10 +295,10 @@ async function loadMyStats(silent){
       try{localStorage.setItem('khi.stats',JSON.stringify(myStats))}catch(e){}
     }
     drawAuth();drawScout();drawBoard();
-    if(dlg.open){status.hidden=true;body.hidden=false;renderDashboard(myStats)}
+    if(dlg&&dlg.open||pageOpen){status.hidden=true;body.hidden=false;renderDashboard(myStats);buildDashboardHQ()}
   }catch(err){
     console.error('Could not load dashboard stats:',err);
-    if(dlg.open){
+    if(dlg&&dlg.open||pageOpen){
       status.textContent=tr('Could not load your dashboard. Please try again.');
       status.className='dash-status err'; status.hidden=false; body.hidden=true;
     }
@@ -302,8 +307,7 @@ async function loadMyStats(silent){
 function openDashboard(){
   if(!requireLogin())return;
   var dlg=$('dashDlg');
-  if(dlg.showModal)dlg.showModal(); else dlg.setAttribute('open','');
-  $('dashClose').focus();
+  if(dlg.showModal)dlg.showModal();else dlg.setAttribute('open','');
   loadMyStats(false);
 }
 function closeDashboard(){
@@ -446,7 +450,7 @@ function drawList(){var L=$('list');L.innerHTML='';
     d.innerHTML='<div style="display:flex;gap:8px;align-items:center"><span class="al-icon" style="background:'+info.c+';color:'+info.tc+'">'+iconSvg(info.icon)+'</span><b>'+esc(tn(x.slug))+'</b></div>'+
       '<span style="font-size:13px">'+esc(x.gali)+' · '+x.confirms+' confirmed · '+ago(x.created_at)+'</span>'+(x.note?'<span style="font-size:14px">'+esc(x.note)+'</span>':'')+
       '<div class="bar" title="Freshness"><div style="width:'+Math.round(x.freshness*100)+'%;background:'+info.c+'"></div></div>'+
-      '<div class="acts"><button style="background:#0F5C63" data-a="still_there">Still there</button><button style="background:#2E8B57" data-a="fixed">Fixed</button><button style="background:#D64545" data-a="flag">Flag</button></div>';
+      '<div class="acts"><button class="alert-action alert-still" data-a="still_there">Still there</button><button class="alert-action alert-fixed" data-a="fixed">Fixed</button><button class="alert-action alert-flag" data-a="flag">Flag</button></div>';
     // Build photo <img> via DOM property (never innerHTML) after validating Supabase storage base URL.
     if(x.photo_path){
       var pUrl=photoUrl(x.photo_path);
@@ -617,9 +621,8 @@ async function water(ev){
 
 // Login / Sign up modal & Dashboard modal events
 $('dashBtn').onclick=openDashboard;
-$('dashClose').onclick=closeDashboard;
-$('dashDlg').addEventListener('click',function(e){if(e.target===$('dashDlg'))closeDashboard()});
-$('dashDlg').addEventListener('cancel',function(e){e.preventDefault();closeDashboard()});
+if($('dashClose'))$('dashClose').onclick=closeDashboard;
+if($('dashDlg')){$('dashDlg').addEventListener('click',function(e){if(e.target===$('dashDlg'))closeDashboard()});$('dashDlg').addEventListener('cancel',function(e){e.preventDefault();closeDashboard()})}
 $('loginBtn').onclick=function(){openAuth('login')};
 $('authClose').onclick=closeAuth;
 $('tabLogin').onclick=function(){setAuthTab('login')};
@@ -671,19 +674,73 @@ $('authForm').addEventListener('submit',async function(e){
   sub.disabled=false;
 });
 $('wy').onclick=function(){water('started')};$('wn').onclick=function(){water('stopped')};
-$('bw').onclick=function(){$('paani').scrollIntoView()};
-$('br').onclick=function(){$('rf').scrollIntoView();setTimeout(function(){$('gali').focus({preventScroll:true})},500)};
-$('ur').onclick=function(e){e.preventDefault();lang={en:'ro',ro:'ur',ur:'en'}[lang];localStorage.setItem('khi.lang',JSON.stringify(lang));setLang()};
-$('pr').onclick=function(){var t=$('cout').value||file();$('printarea').textContent='KHI Alert Complaint File\n\n'+t;window.print()};
+if($('ur'))$('ur').onclick=function(e){e.preventDefault();lang={en:'ro',ro:'ur',ur:'en'}[lang];localStorage.setItem('khi.lang',JSON.stringify(lang));setLang()};
 
 function file(){var t=$('ctype').value,a=A.filter(function(x){return x.slug===t});if(!a.length)return'No open "'+T[t].n+'" alerts to report right now.';
   var s='To: '+T[t].o+'\nSubject: '+T[t].n+', Karachi (reported via KHI Alert)\nDate: '+new Date().toLocaleDateString()+'\n\nAssalam o Alaikum,\nResidents have reported the following. Each alert was confirmed by neighbours who were physically near the spot:\n\n';
   a.forEach(function(x,i){s+=(i+1)+'. '+x.gali+(x.note?' ('+x.note+')':'')+'\n'+(x.address?'   Address: '+x.address+'\n':'')+'   Location: https://www.openstreetmap.org/?mlat='+x.lat.toFixed(5)+'&mlon='+x.lng.toFixed(5)+'\n   First reported: '+new Date(x.created_at).toLocaleString()+'\n   Confirmed by '+x.confirms+' resident(s). Last confirmed '+ago(x.last_confirmed_at)+'.\n'+(x.photo_path?'   Photo: '+photoUrl(x.photo_path)+'\n':'')});
   return s+'\nPlease inspect and fix at the earliest.\nComplaint no. (if any): ______\n\nShukriya,\nResidents via KHI Alert'}
-$('mk').onclick=function(){$('cout').value=file();$('wa').href='https://wa.me/?text='+encodeURIComponent($('cout').value);toast('Complaint file ready')};
-$('cp').onclick=function(){var o=$('cout');if(!o.value)o.value=file();o.select();try{navigator.clipboard.writeText(o.value).then(function(){toast('Copied')},function(){document.execCommand('copy');toast('Copied')})}catch(e){document.execCommand('copy');toast('Copied')}};
-$('sendsalam').addEventListener('click',function(){var n=$('cn').value.trim(),m=$('cm').value.trim();if(!n||!m){toast('Please add your name and a message');return}
-  P.msgs.push({n:n,e:$('ce').value.trim(),m:m,t:Date.now()});saveP();$('cn').value=$('ce').value=$('cm').value='';toast('Salam received. Shukriya!')});
+function ensureComplaint(){
+  var text=file();
+  if(/^No open /.test(text)){toast('There are no open alerts for this problem type.');return null}
+  $('cout').value=text;
+  return text;
+}
+$('ctype').addEventListener('change',function(){$('cout').value=''});
+$('mk').onclick=function(){ensureComplaint();if($('cout').value)toast('Complaint file ready')};
+$('cp').onclick=async function(){var text=ensureComplaint();if(!text)return;try{await navigator.clipboard.writeText(text);toast('Copied')}catch(e){$('cout').select();document.execCommand('copy');toast('Copied')}};
+
+function shareDialogOpen(){
+  var text=ensureComplaint();if(!text)return;
+  $('sharePreview').value=text;
+  var dlg=$('shareDlg');if(dlg.showModal)dlg.showModal();else dlg.setAttribute('open','');
+}
+$('shareOpen').onclick=shareDialogOpen;
+$('shareClose').onclick=function(){$('shareDlg').close()};
+$('shareDlg').addEventListener('cancel',function(e){e.preventDefault();$('shareDlg').close()});
+$('shareDlg').addEventListener('click',function(e){if(e.target===$('shareDlg'))$('shareDlg').close()});
+function copyText(text){return navigator.clipboard?navigator.clipboard.writeText(text):Promise.reject(new Error('Clipboard unavailable'))}
+function openEncoded(url){window.open(url,'_blank','noopener,noreferrer')}
+$('shareDlg').addEventListener('click',async function(e){
+  var b=e.target.closest('[data-share]');if(!b)return;
+  var text=ensureComplaint();if(!text)return;
+  var site=location.origin+location.pathname;
+  var kind=b.dataset.share;
+  try{
+    if(kind==='copy'||kind==='shareCopy'||b.id==='shareCopy'){await copyText(text);toast('Copied')}
+    else if(kind==='whatsapp')openEncoded('https://wa.me/?text='+encodeURIComponent(text));
+    else if(kind==='telegram')openEncoded('https://telegram.me/share/url?url='+encodeURIComponent(site)+'&text='+encodeURIComponent(text));
+    else if(kind==='x'){var s=(T[$('ctype').value].n+', Karachi - KHI Alert complaint').slice(0,180)+' '+site;if(s.length>280){await copyText(s+'\\n'+text);toast('Link text was too long; copied summary and complaint')}else openEncoded('https://twitter.com/intent/tweet?text='+encodeURIComponent(s))}
+    else if(kind==='facebook'){await copyText(text);openEncoded('https://www.facebook.com/sharer/sharer.php?u='+encodeURIComponent(site));toast('Text copied. Paste it into Facebook.')}
+    else if(kind==='email')openEncoded('mailto:?subject='+encodeURIComponent('KHI Alert complaint')+'&body='+encodeURIComponent(text));
+    else if(kind==='instagram'){await copyText(text);toast('Text copied. Paste it into Instagram.')}
+    else if(kind==='more'){if(navigator.share){await navigator.share({title:'KHI Alert complaint',text:text})}else toast('Share is not supported on this device')}
+  }catch(err){toast(err.message||'Could not share')}
+});
+if(!navigator.share){var more=$('shareMore');if(more)more.hidden=true}
+$('pr').onclick=function(){
+  var text=ensureComplaint();if(!text)return;
+  if(!window.jspdf||!window.jspdf.jsPDF){toast('PDF library could not load');return}
+  var slug=$('ctype').value||'problem';
+  var d=new Date(),date=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  var doc=new window.jspdf.jsPDF();
+  doc.setFont('helvetica','normal');doc.setFontSize(11);
+  if(/[^\u0000-\u007F]/.test(text))toast('Urdu or non-English text may not display in this PDF font.');
+  var lines=doc.splitTextToSize(text,180),y=18;
+  lines.forEach(function(line){
+    if(y>280){doc.addPage();y=18}
+    doc.text(line,15,y);y+=6;
+  });
+  doc.save((T[slug].n.replace(/[^A-Za-z0-9]+/g,'-').replace(/^-|-$|-/g,'')||'complaint')+'-'+date+'.pdf');
+};
+$('contactForm').addEventListener('submit',function(e){
+  e.preventDefault();
+  var form=e.currentTarget,n=$('cn').value.trim(),email=$('ce').value.trim(),m=$('cm').value.trim();
+  if(!form.checkValidity()){form.reportValidity();return}
+  P.msgs.push({n:n,e:email,m:m,t:Date.now()});saveP();
+  $('cn').value='';$('ce').value='';$('cm').value='';
+  toast(tr('Saved locally. No delivery service is configured.'));
+});
 
 /* ---------- 7. start ---------- */
 /* ---------- language: English, Roman Urdu, Urdu ---------- */
@@ -793,7 +850,7 @@ function fillTypeMenu(){
 function buildIconPicker(){
   var box=$('iconPicker'); if(!box)return;
   box.innerHTML='';
-  pickedIcon=ICON_KEYS[0];
+  pickedIcon='generic';
   ICON_KEYS.forEach(function(key){
     var b=document.createElement('button');
     b.type='button'; b.className='icon-pick'; b.title=key;
@@ -870,19 +927,265 @@ function wireTypeDropdown(){
 function fillOptions(){
   renderTypeBtn();
   fillTypeMenu();
-  var el=$('ctype'), v=el.value;
-  el.innerHTML=orderedTypeSlugs().map(function(k){return'<option value="'+esc(k)+'">'+esc(tn(k))+'</option>'}).join('');
+  var el=$('ctype'), v=el.value||'flood';
   if(v&&T[v])el.value=v;
+  var btn=$('complaintTypeBtn'),menu=$('complaintTypeMenu');
+  if(!btn||!menu)return;
+  var info=typeInfo(v);
+  btn.innerHTML='<span class="al-icon" style="background:'+info.c+';color:'+info.tc+'">'+iconSvg(info.icon)+'</span><span>'+esc(tn(v))+'</span><span class="type-caret">⌄</span>';
+  menu.innerHTML='';
+  orderedTypeSlugs().forEach(function(slug){
+    var item=typeInfo(slug),li=document.createElement('li'),opt=document.createElement('button');
+    opt.type='button';opt.className='type-opt';opt.setAttribute('role','option');opt.setAttribute('aria-selected',String(slug===v));
+    opt.innerHTML='<span class="al-icon" style="background:'+item.c+';color:'+item.tc+'">'+iconSvg(item.icon)+'</span><span>'+esc(tn(slug))+'</span>';
+    opt.onclick=function(){el.value=slug;$('cout').value='';fillOptions();menu.hidden=true;btn.setAttribute('aria-expanded','false')};
+    li.appendChild(opt);menu.appendChild(li);
+  });
 }
-function applyText(){var i=lang==='ro'?0:1,w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT),n;
+function applyText(){var i=lang==='ro'?0:1,dict=(window.I18N&&window.I18N.X)||{},w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT),n;
   while((n=w.nextNode())){var p=n.parentNode;if(!p||/SCRIPT|STYLE|TEXTAREA|OPTION/.test(p.nodeName))continue;
     if(n._o===undefined)n._o=n.nodeValue.trim();
-    if(X[n._o])n.nodeValue=lang==='en'?n._o:X[n._o][i]}
+    var source=dict[n._o]||X[n._o];if(source)n.nodeValue=lang==='en'?n._o:source[i]}
   document.querySelectorAll('[placeholder]').forEach(function(el){if(!el._o)el._o=el.placeholder;if(PH[el._o])el.placeholder=lang==='en'?el._o:PH[el._o][i]})}
 function setLang(){document.documentElement.lang=lang==='ur'?'ur':'en';document.documentElement.dir=lang==='ur'?'rtl':'ltr';
-  document.body.classList.toggle('ur',lang==='ur');$('ur').textContent={en:'EN',ro:'Roman',ur:'اردو'}[lang];fillOptions();draw();if($('dashDlg')&&$('dashDlg').open&&myStats)renderDashboard(myStats)}
+  document.body.classList.toggle('ur',lang==='ur');
+  var lb=document.querySelector('.lang-menu-button');if(lb){lb.innerHTML=(lang==='en'?'EN':lang==='ro'?'Roman':'اردو')+' <svg class="nav-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>'}
+  if($('ur'))$('ur').textContent={en:'EN',ro:'Roman',ur:'اردو'}[lang];fillOptions();draw();if($('dashDlg')&&$('dashDlg').open&&myStats)renderDashboard(myStats)}
 
 /* ---------- 7. start ---------- */
+function setupViewsAndNavigation(){
+  var root=document.querySelector('[data-document-role="page"]');
+  var header=document.querySelector('header');
+  var hero=document.querySelector('body > [data-document-role="page"] > section');
+  var main=document.querySelector('main');
+  var footer=document.querySelector('footer');
+  if(!root||!header||!hero||!main||!footer)return;
+  function updateHeader(){
+    header.classList.toggle('scrolled',window.scrollY>20);
+  }
+  updateHeader();
+  window.addEventListener('scroll',updateHeader,{passive:true});
+  main.style.maxWidth='none';
+  main.style.margin='0';
+  main.style.padding='0';
+  main.style.width='100%';
+
+  function view(id){var el=document.createElement('section');el.id=id+'View';el.className='app-view';el.dataset.view=id;main.appendChild(el);return el}
+  var home=view('home'), mapV=view('map'), paaniV=view('paani'), questsV=view('quests'), boardV=view('leaderboard'), complaintV=view('complaint'), contactV=view('contact');
+  home.appendChild(hero);
+  // Keep the hero to its headline, short description and actions; guidance lives below it.
+  hero.querySelectorAll(':scope > span').forEach(function(el){if(/Breaking:/i.test(el.textContent))el.remove()});
+  Array.prototype.forEach.call(hero.children,function(el){
+    if(el.tagName==='P'&&/Spoiler:/i.test(el.textContent))el.classList.add('hero-spoiler');
+  });
+  hero.querySelectorAll('section').forEach(function(el){el.remove()});
+  Array.prototype.forEach.call(hero.children,function(el){
+    if(el.tagName==='P'&&/KHI Alert is not an emergency/i.test(el.textContent))el.remove();
+  });
+
+  // Build guidance below the hero.
+  var guidance=document.createElement('section');
+  guidance.className='gali-roadmap';
+  guidance.innerHTML=
+    '<div class="roadmap-heading"><p class="eyebrow">Neighbour action road</p><h2>How a gali problem gets fixed</h2></div>'+
+    '<ol class="roadmap" aria-label="How KHI Alert works">'+
+    '<svg class="road-svg" viewBox="0 0 1000 230" preserveAspectRatio="none" aria-hidden="true"><path class="road-base" d="M70 170 C170 55 270 55 360 145 S560 210 640 105 S820 35 930 145 C955 145 975 145 990 145"/><path class="road-dashes" d="M70 170 C170 55 270 55 360 145 S560 210 640 105 S820 35 930 145 C955 145 975 145 990 145"/></svg>'+
+    '<li class="road-stop stop-1"><span class="stop-num">1</span><span class="stop-icon">⌖</span><b>Check the map</b><small>See what neighbours reported.</small></li>'+
+    '<li class="road-stop stop-2"><span class="stop-num">2</span><span class="stop-icon">◉</span><b>Log in (free)</b><small>Make a free account.</small></li>'+
+    '<li class="road-stop stop-3"><span class="stop-num">3</span><span class="stop-icon">✦</span><b>Report a problem</b><small>Add the spot and details.</small></li>'+
+    '<li class="road-stop stop-4"><span class="stop-num">4</span><span class="stop-icon">✓</span><b>Neighbours confirm</b><small>Local checks keep alerts fresh.</small></li>'+
+    '<li class="road-stop stop-5"><span class="stop-num">5</span><span class="stop-icon">✓</span><b>Mark it fixed</b><small>Close the loop for the gali.</small></li>'+
+    '</ol>';
+  var safety=document.createElement('div');safety.className='safety-banner';safety.innerHTML='<span class="safety-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3L2.5 20h19L12 3z"/><path d="M12 9v5M12 18h.01"/></svg></span><div class="safety-viewport"><div class="safety-track"><span>KHI Alert is not an emergency or government service. For live wires or danger, stay away and contact the relevant authority.</span><span aria-hidden="true">KHI Alert is not an emergency or government service. For live wires or danger, stay away and contact the relevant authority.</span></div></div>';
+  home.appendChild(safety);home.appendChild(guidance);
+
+  var mapHead=$('map-sec');
+  var mapLayout=mapHead&&mapHead.nextElementSibling;
+  if(mapHead)mapV.appendChild(mapHead);
+  if(mapLayout)mapV.appendChild(mapLayout);
+  var paani=$('paani'); if(paani)paaniV.appendChild(paani);
+  var quests=$('quests'), board=$('board');
+  if(quests)paaniV.parentNode.insertBefore(questsV,paaniV.nextSibling);
+  if(quests)questsV.appendChild(quests);
+  if(board)boardV.appendChild(board);
+  var complaint=$('complaint'); if(complaint)complaintV.appendChild(complaint);
+
+  var fs=Array.prototype.slice.call(footer.querySelectorAll(':scope > section'));
+  if(fs[0]){home.appendChild(fs[0])}
+  if(fs[1])contactV.appendChild(fs[1]);
+  var stripe=Array.prototype.find.call(footer.children,function(el){return el.getAttribute&&el.getAttribute('aria-hidden')==='true'&&el.style.height==='16px'});
+  var rickshaw=Array.prototype.find.call(footer.children,function(el){return el.style&&el.style.height==='150px'});
+  footer.innerHTML='';
+  footer.id='siteFooter';footer.className='site-footer';
+  root.appendChild(footer);
+  var top=document.createElement('div');top.className='festival-footer-top';
+  top.innerHTML='<div class="footer-brand"><div class="footer-logo-panel"><img src="logo.png" alt="KHI Alert"></div><p>A neighbourhood alert map made for Karachi.</p><div class="footer-social">'+
+    '<button type="button" data-demo-social="Facebook" aria-label="Facebook demo account"><svg viewBox="0 0 24 24"><path d="M14 8h3V4h-3c-3 0-5 2-5 5v3H6v4h3v5h4v-5h3l1-4h-4V9c0-.6.4-1 1-1z"/></svg></button>'+
+    '<button type="button" data-demo-social="Instagram" aria-label="Instagram demo account"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/></svg></button>'+
+    '<button type="button" data-demo-social="X" aria-label="X demo account"><svg viewBox="0 0 24 24"><path d="M4 4l16 16M20 4L4 20"/></svg></button>'+
+    '<button type="button" data-demo-social="LinkedIn" aria-label="LinkedIn demo account"><svg viewBox="0 0 24 24"><rect x="3" y="9" width="4" height="12"/><circle cx="5" cy="5" r="2"/><path d="M11 21V9h4v2c1-2 6-3 6 3v7h-4v-6c0-2-2-2-2 0v6z"/></svg></button></div><small>@khialert.demo · Demo accounts</small></div>'+
+    '<div class="footer-column"><h3>Explore</h3><a href="#home">Home</a><a href="#map">Map</a><a href="game.html">Play Gali Scout</a></div>'+
+    '<div class="footer-column"><h3>Community</h3><a href="#paani">Paani</a><a href="#quests">Quests</a><a href="#leaderboard">Leaderboard</a></div>'+
+    '<div class="footer-column"><h3>Get in touch</h3><p>hello@khialert.example</p><p>Karachi, Pakistan</p><small>Demo details</small></div>';
+  footer.appendChild(top);
+  var watermark=document.createElement('div');watermark.className='footer-watermark';watermark.setAttribute('aria-hidden','true');watermark.innerHTML='<span>KHI ALERT</span>';footer.appendChild(watermark);
+  if(stripe)footer.appendChild(stripe.cloneNode(true));else{var s=document.createElement('div');s.className='truck-stripe';footer.appendChild(s)}
+  if(rickshaw)footer.appendChild(rickshaw.cloneNode(true));
+  var bottom=document.createElement('div');bottom.className='footer-bottom';bottom.innerHTML='<span>© 2026 KHI Alert · Phir milenge, inshallah khadda ke baghair.</span><a href="#top" class="back-top">Back to top ↑</a>';footer.appendChild(bottom);
+  bottom.querySelector('.back-top').addEventListener('click',function(e){
+    e.preventDefault();
+    window.scrollTo({top:0,left:0,behavior:'smooth'});
+  });
+  footer.addEventListener('click',function(e){
+    var b=e.target.closest('[data-demo-social]');if(!b)return;
+    var key=b.dataset.demoSocial+' is a demo account (@khialert.demo). Demo account.';
+    toast(tr(key));
+  });
+
+  var complaintBtn=$('complaintTypeBtn'),complaintMenu=$('complaintTypeMenu');
+  if(complaintBtn&&complaintMenu){
+    complaintBtn.onclick=function(){var open=complaintMenu.hidden!==false;complaintMenu.hidden=!open;complaintBtn.setAttribute('aria-expanded',String(open))};
+  }
+
+  var nav=header.querySelector('nav');
+  var logo=header.querySelector('img');
+  if(logo&&!logo.parentElement.matches('a')){
+    var logoLink=document.createElement('a');logoLink.href='#home';logoLink.className='home-logo';logoLink.setAttribute('aria-label','KHI Alert Home');logo.parentNode.insertBefore(logoLink,logo);logoLink.appendChild(logo);
+  }
+  if(nav){
+    nav.innerHTML='';
+    nav.className='main-nav';
+    function dropdown(title,icon,items){
+      var wrap=document.createElement('div');wrap.className='nav-dropdown';
+      var button=document.createElement('button');button.type='button';button.className='nav-drop-button';button.setAttribute('aria-expanded','false');button.innerHTML='<span class="nav-drop-icon">'+icon+'</span>'+title+' <svg class="nav-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+      var panel=document.createElement('div');panel.className='nav-drop-panel';
+      items.forEach(function(item){
+        var a=document.createElement('a');a.href=item[0];if(item[0].charAt(0)==='#')a.dataset.route=item[0].slice(1);a.innerHTML='<span class="drop-icon">'+item[1]+'</span><span><b>'+item[2]+'</b><small>'+item[3]+'</small></span>';panel.appendChild(a);
+      });
+      wrap.appendChild(button);wrap.appendChild(panel);nav.appendChild(wrap);
+      button.addEventListener('click',function(e){e.stopPropagation();var open=!wrap.classList.contains('open');closeDropdowns();wrap.classList.toggle('open',open);button.setAttribute('aria-expanded',String(open))});
+    }
+    var pin='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s6-7 6-12a6 6 0 1 0-12 0c0 5 6 12 6 12z"/><circle cx="12" cy="9" r="2"/></svg>';
+    var alert='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3L2.5 20h19L12 3z"/><path d="M12 9v5M12 18h.01"/></svg>';
+    var drop='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3S6 10 6 15a6 6 0 0 0 12 0c0-5-6-12-6-12z"/></svg>';
+    var doc='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2h9l3 3v17H6z"/><path d="M9 10h6M9 14h6M9 18h4"/></svg>';
+    var star='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l3 6 6 1-4 4 1 6-6-3-6 3 1-6-4-4 6-1z"/></svg>';
+    var medal='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="14" r="6"/><path d="M8 8l-2-6h12l-2 6M12 11v6"/></svg>';
+    var bars='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10h4v10M10 20V4h4v16M16 20v-7h4v7"/></svg>';
+    var envelope='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 7 9-7"/></svg>';
+    dropdown('Map','',[['#map',pin,'Map','Live alerts'],['#map',alert,'Report a problem','Add an alert'],['#paani',drop,'Paani','Water arrivals and stops'],['#complaint',doc,'Complaint file','Create a complaint'],['#contact',envelope,'Contact','Talk to KHI Alert']]);
+    dropdown('Quests','',[['#quests',star,'Weekly quests','Check neighbour alerts'],['#badges',medal,'My badges','Scout badges']]);
+    dropdown('Leaderboard','',[['#leaderboard',bars,'Block rankings','Compare blocks']]);
+    var gameLink=document.createElement('a');gameLink.href='game.html';gameLink.className='nav-game';gameLink.textContent='Play Gali Scout';nav.appendChild(gameLink);
+    var badgesLink=nav.querySelector('a[href="#badges"]');
+    if(badgesLink)badgesLink.addEventListener('click',function(e){
+      e.preventDefault();closeDropdowns();
+      if(!requireLogin())return;
+      var dlg=$('dashDlg');if(dlg.showModal)dlg.showModal();else dlg.setAttribute('open','');
+      loadMyStats(false);setTimeout(function(){var b=$('dashBadges');if(b)b.scrollIntoView({block:'start'})},100);
+    });
+  }
+  function closeDropdowns(){document.querySelectorAll('.nav-dropdown.open').forEach(function(w){w.classList.remove('open');var b=w.querySelector('.nav-drop-button');if(b)b.setAttribute('aria-expanded','false')})}
+  document.addEventListener('click',closeDropdowns);
+  document.addEventListener('keydown',function(e){if(e.key==='Escape')closeDropdowns()});
+  var menu=document.createElement('button');
+  menu.type='button';menu.id='menuButton';menu.className='menu-button';menu.setAttribute('aria-expanded','false');menu.textContent='Menu';
+  header.insertBefore(menu,header.querySelector('nav'));
+
+  var langs=document.createElement('div');
+  langs.id='langSwitcher';langs.className='nav-dropdown';
+  var langButton=document.createElement('button');langButton.type='button';langButton.className='nav-drop-button lang-menu-button';langButton.setAttribute('aria-expanded','false');
+  var langPanel=document.createElement('div');langPanel.className='nav-drop-panel lang-drop-panel';
+  function langLabel(){return lang==='en'?'EN':lang==='ro'?'Roman':'اردو'}
+  function renderLangButton(){langButton.innerHTML=langLabel()+' <svg class="nav-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>'}
+  renderLangButton();
+  [['en','English'],['ro','Roman'],['ur','اردو']].forEach(function(l){
+    var a=document.createElement('a');a.href='#';a.textContent=l[1];a.onclick=function(e){e.preventDefault();lang=l[0];localStorage.setItem('khi.lang',JSON.stringify(lang));renderLangButton();closeDropdowns();setLang()};
+    langPanel.appendChild(a);
+  });
+  langButton.onclick=function(e){e.stopPropagation();var open=!langs.classList.contains('open');closeDropdowns();langs.classList.toggle('open',open);langButton.setAttribute('aria-expanded',String(open))};
+  langs.appendChild(langButton);langs.appendChild(langPanel);
+  header.insertBefore(langs,header.querySelector('.auth-box'));
+
+  function show(hash){
+    var id=(hash||'#home').slice(1);
+    if(!['home','map','paani','quests','leaderboard','complaint','contact'].includes(id))id='home';
+    Array.prototype.forEach.call(main.querySelectorAll('.app-view'),function(v){v.hidden=v.dataset.view!==id});
+    if(footer)footer.hidden=false;
+    nav.querySelectorAll('[data-route]').forEach(function(a){var on=a.dataset.route===id;a.classList.toggle('active',on);if(on)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
+    menu.setAttribute('aria-expanded','false');nav.classList.remove('open');
+    document.documentElement.style.scrollBehavior='auto';
+    window.scrollTo({top:0,left:0,behavior:'instant'});
+    setTimeout(function(){window.scrollTo({top:0,left:0,behavior:'instant'})},0);
+    requestAnimationFrame(function(){window.scrollTo({top:0,left:0,behavior:'instant'})});
+    setTimeout(function(){window.scrollTo({top:0,left:0,behavior:'instant'})},50);
+    setTimeout(function(){window.scrollTo({top:0,left:0,behavior:'instant'})},250);
+    setTimeout(function(){document.documentElement.style.scrollBehavior=''},300);
+    if(id==='map'&&window.map){setTimeout(function(){map.resize()},50)}
+  }
+  menu.addEventListener('click',function(){var open=nav.classList.toggle('open');menu.setAttribute('aria-expanded',String(open))});
+  nav.addEventListener('click',function(e){var a=e.target.closest('[data-route]');if(a){menu.setAttribute('aria-expanded','false');nav.classList.remove('open')}});
+  window.addEventListener('hashchange',function(){show(location.hash)});
+  if(!location.hash)history.replaceState(null,'','#home');
+  show(location.hash);
+  window.KHIShowView=show;
+  var near=$('homeMapBtn');
+  if(near)near.addEventListener('click',function(){setTimeout(function(){var loc=$('useLoc');if(loc)loc.click()},100)});
+  var report=$('homeReportBtn');
+  if(report)report.addEventListener('click',function(){setTimeout(function(){var rf=$('rf');if(rf)rf.scrollIntoView({block:'start'})},100)});
+}
+
+setupViewsAndNavigation();
+function setupGaliDots(){
+  var section=document.querySelector('.gali-voices'),canvas=section&&section.querySelector('.gali-dots');
+  if(!section||!canvas)return;
+  var ctx=canvas.getContext('2d'),dots=[],visible=true,raf=0,reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function resize(){
+    var r=section.getBoundingClientRect(),d=devicePixelRatio||1;
+    canvas.width=Math.max(1,r.width*d);canvas.height=Math.max(1,r.height*d);canvas.style.width=r.width+'px';canvas.style.height=r.height+'px';
+    ctx.setTransform(d,0,0,d,0,0);
+    var count=Math.max(8,Math.round(r.width/55)*(matchMedia('(max-width:900px)').matches?.5:1));
+    dots=Array.from({length:count},function(_,i){return{x:Math.random()*r.width,y:30+Math.random()*Math.max(80,r.height-60),r:2+Math.random()*5,v:.08+Math.random()*.16,c:['rgba(255,255,255,.16)','rgba(250,247,240,.18)','rgba(15,92,99,.16)'][i%3]}});
+  }
+  function draw(){
+    raf=0;
+    var r=section.getBoundingClientRect();ctx.clearRect(0,0,r.width,r.height);
+    dots.forEach(function(p){p.y-=p.v;if(p.y<-10)p.y=r.height+10;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fillStyle=p.c;ctx.fill()});
+    if(visible&&!reduced)raf=requestAnimationFrame(draw);
+  }
+  resize();draw();
+  var observer=new IntersectionObserver(function(entries){visible=entries[0].isIntersecting;if(visible&&!reduced&&!raf){draw()}else if(!visible&&raf){cancelAnimationFrame(raf);raf=0}});
+  observer.observe(section);addEventListener('resize',resize);
+}
+setupGaliDots();
+function buildDashboardHQ(){
+  var host=$('dashboardView');if(!host)return;
+  var st=myStats||buildDemoStats();
+  var name=st.display_name||meName||'Neighbour';
+  var reports=Number(st.reports_total||0),confirms=Number(st.confirmations_given||0),fixes=Number(st.fixes_closed||0);
+  var water=Number(st.water_taps||0),active=Number(st.reports_active||0),quest=Number(st.weekly_quest||0);
+  var initials=name.split(/\s+/).map(function(p){return p[0]||''}).join('').slice(0,2).toUpper();
+  var level=LV[0][0];LV.forEach(function(l){if((st.points||P.pts||0)>=l[1])level=l[0]});
+  var today=new Date().toLocaleDateString(lang==='ur'?'ur-PK':lang==='ro'?'en-PK':'en-PK',{weekday:'long',year:'numeric',month:'long',day:'numeric'});
+  var trText=function(en,ro,ur){return lang==='ur'?ur:lang==='ro'?ro:en};
+  var pulse=(A||[]).slice(0,5);
+  var timeline=pulse.length?pulse.map(function(a){
+    var info=typeInfo(a.slug);return '<li><span class="pulse-bar" style="background:'+info.c+'"></span><div><b>'+esc(tn(a.slug))+'</b><small>'+esc(ago(a.created_at))+'</small></div></li>';
+  }).join(''):'<li class="hq-empty"><div><b>'+trText('No recent alerts','Abhi koi haal ki alert nahi','ابھی کوئی حالیہ alert نہیں')+'</b><small>'+trText('Check the map for the next update.','Agla update ke liye map dekhein.','اگلا اپ ڈیٹ دیکھنے کے لیے نقشہ دیکھیں۔')+'</small></div></li>';
+  var badges=(st.badges||[]).map(function(b){
+    var earned=!!b.earned;return '<div class="hq-badge '+(earned?'earned':'locked')+'"><span>'+iconSvg(b.icon||'generic')+'</span><b>'+esc(tr(b.label))+'</b><small>'+ (earned?trText('Unlocked','Khol diya','کھیل دیا') : trText('Unlock: '+(b.hint||''),'Unlock: '+(b.hint||''),'کھولنے کا طریقہ: '+(b.hint||'')))+'</small></div>';
+  }).join('');
+  if(!badges)badges='<div class="hq-empty">'+trText('Badges will appear as you take part.','Shirkat se badges zahir honge.','شرکت کرنے پر بیجز نظر آئیں گے۔')+'</div>';
+  host.innerHTML='<div class="hq-shell"><aside class="hq-sidebar"><div class="hq-avatar">'+esc(initials)+'</div><h2>'+esc(name)+'</h2><span class="hq-level">'+esc(tr(level))+'</span><nav class="hq-nav"><a href="#dashboard" class="active">'+trText('Overview','Overview','جائزہ')+'</a><a href="#map">'+trText('My reports','Meri reports','میری رپورٹس')+'</a><a href="#dashboard">'+trText('Badges','Badges','بیجز')+'</a><a href="#map">'+trText('Map','Map','نقشہ')+'</a><button type="button" id="hqLogout">'+trText('Log out','Log out','لاگ آؤٹ')+'</button></nav><div class="hq-rickshaw" aria-hidden="true"><svg viewBox="0 0 240 90"><path d="M20 60h150v20H20zM35 60V35h110v25M45 35l15-12h70l15 12" fill="#0F5C63" stroke="#1F2933" stroke-width="3"/><circle cx="55" cy="82" r="12" fill="#1F2933"/><circle cx="150" cy="82" r="12" fill="#1F2933"/></svg></div></aside>'+
+    '<main class="hq-main"><div class="hq-welcome"><div><p>'+trText('My Gali HQ','Mera Gali HQ','میرا گلی HQ')+'</p><h1>'+trText('Salam, ','Salam, ','السلام، ') +esc(name)+'</h1><small>'+esc(today)+'</small></div><a class="hq-report" href="#map">'+trText('Report a problem','Masla report karein','مسئلہ رپورٹ کریں')+'</a></div>'+
+    '<div class="hq-stat-grid"><article class="hq-stat teal"><small>'+trText('Reports','Reports','رپورٹس')+'</small><strong>'+reports+'</strong><span>'+ (reports?trText('Your reported alerts','Aap ke reported alerts','آپ کے رپورٹ شدہ الرٹس'):trText('Your first report starts here','Aapki pehli report yahan shuru','آپ کی پہلی رپورٹ یہاں شروع') )+'</span></article><article class="hq-stat blue"><small>'+trText('Confirmations','Tasdeeqain','تصدیقیں')+'</small><strong>'+confirms+'</strong><span>'+ (confirms?trText('Neighbour checks','Parosi checks','پڑوسی چیکس'):trText('Confirm an alert to start','Alert ki tasdeeq se shuru','الرٹ کی تصدیق سے شروع') )+'</span></article><article class="hq-stat green"><small>'+trText('Fixes helped','Fixes helped','ٹھیک کرانے میں مدد')+'</small><strong>'+fixes+'</strong><span>'+ (fixes?trText('Fixes you helped close','Aap ne band karne mein madad','آپ نے بند کرنے میں مدد'):trText('Mark a fixed alert','Fixed alert mark karein','ٹھیک alert نشان لگائیں') )+'</span></article></div>'+
+    '<section class="hq-road"><div><b>'+trText('Next level road','Agli level ki road','اگلی لیول کی روڈ')+'</b><small>'+trText('Progress uses your saved points.','Progress saved points se hai.','پیش رفت saved points پر ہے۔')+'</small></div><div class="hq-road-line"><span style="width:'+Math.min(100,(P.pts||0)/200*100)+'%"></span><svg viewBox="0 0 60 30"><path d="M5 22h35v5H5zM12 22V10h22v12M18 10l5-5h8l5 5" fill="#F2A900"/><circle cx="16" cy="27" r="5"/><circle cx="38" cy="27" r="5"/></svg></div></section>'+
+    '<section class="hq-missions"><h2>'+trText("Today's missions","Aaj ke missions","آج کی مشنز")+'</h2><label><input type="checkbox" disabled '+(quest>=1?'checked':'')+'> '+trText('Confirm alerts','Alerts tasdeeq karein','الرٹس تصدیق کریں')+' <b>'+quest+'/3</b></label><label><input type="checkbox" disabled '+(water>=1?'checked':'')+'> '+trText('Log Paani','Paani log karein','پانی لاگ کریں')+' <b>'+water+'</b></label></section>'+
+    '<div class="hq-small-grid"><article><small>'+trText('Water taps','Paani taps','پانی ٹیپس')+'</small><strong>'+water+'</strong></article><article><small>'+trText('Active alerts','Faal alerts','فعال الرٹس')+'</small><strong>'+active+'</strong></article></div>'+
+    '<section class="hq-badges"><h2>'+trText('Truck-art stickers','Truck-art stickers','ٹرک آرٹ اسٹیکرز')+'</h2><div>'+badges+'</div></section></main>'+
+    '<aside class="hq-pulse"><h2>'+trText('Gali pulse','Gali pulse','گلی پلز')+'</h2><ol>'+timeline+'</ol></aside></div>';
+  var out=$('hqLogout');if(out)out.onclick=function(){if($('logoutBtn'))$('logoutBtn').click()};
+}
 buildIconPicker();
 wireTypeDropdown();
 fillOptions();
