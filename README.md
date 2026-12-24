@@ -13,7 +13,7 @@
   <a href="https://YOUR-NAME.github.io/KHI-alert/">Live site</a> ·
   <a href="#getting-started">Getting started</a> ·
   <a href="#trust-rules">Trust rules</a> ·
-  <a href="KNOWN_ISSUES.md">Known issues</a>
+
 </p>
 
 ---
@@ -280,8 +280,6 @@ Use two accounts in two browsers, for example a normal window and a private wind
 - Only the second person who marks an alert Fixed gets a point (intended, so unclosed alerts cannot be farmed)
 - Contact messages are read in the Supabase dashboard, not inside the app
 - Address search uses the free public Nominatim service: one request per button press, no search-as-you-type
-
-See [KNOWN_ISSUES.md](KNOWN_ISSUES.md) for the full list.
 
 ## Team
 
