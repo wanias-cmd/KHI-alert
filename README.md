@@ -287,7 +287,7 @@ Use two accounts in two browsers, for example a normal window and a private wind
 | --- | --- | --- |
 | Wania Sheeba | Map and reporting | Map, report a problem, first draft of the project |
 | Izmah Zakai | Accounts and community features | Login, dashboard, leaderboard, fixes |
-| Irza Mudasir | Design | UI, UX, navbar |
+| Irza Mudasir | Design | UI, UX, navbar, Logo Design |
 | Maira Khan | Testing | Testing |
 
 ## AI disclosure
