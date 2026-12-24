@@ -31,10 +31,9 @@
 9. [Security](#security)
 10. [Testing checklist](#testing-checklist)
 11. [Deployment](#deployment)
-12. [Known limitations](#known-limitations)
-13. [Team](#team)
-14. [AI disclosure](#ai-disclosure)
-15. [Credits](#credits)
+12. [Team](#team)
+13. [AI disclosure](#ai-disclosure)
+14. [Credits](#credits)
 
 ---
 
@@ -281,13 +280,15 @@ Use two accounts in two browsers, for example a normal window and a private wind
 - Contact messages are read in the Supabase dashboard, not inside the app
 - Address search uses the free public Nominatim service: one request per button press, no search-as-you-type
 
+
 ## Team
 
 | Name | Role | What they built |
 | --- | --- | --- |
-| Add name | | |
-| Add name | | |
-| Add name | | |
+| Wania Sheeba | Map and reporting | Map, report a problem, first draft of the project |
+| Izmah Zakai | Accounts and community features | Login, dashboard, leaderboard, fixes |
+| Irza Mudasir | Design | UI, UX, navbar |
+| Maira Khan | Testing | Testing |
 
 ## AI disclosure
 
